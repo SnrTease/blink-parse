@@ -1,0 +1,29 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>FakeChat (textarea)</title>
+<style>#stop, #captcha { display: none; } .msg { white-space: pre-wrap; border: 1px solid #ccc; margin: 4px; }</style>
+</head><body>
+<div id="chat-count" hidden>0</div>
+<div id="captcha">Verify you are human</div>
+<div id="log"></div>
+<textarea id="chat-input" rows="4" cols="80"></textarea>
+<button id="send">Send</button><button id="stop">Stop</button>
+<button id="new-chat" onclick="document.getElementById('log').replaceChildren()">New chat</button>
+<div id="bar"></div>
+<script>
+  // model menu + search toggle rendered late (like SPA after a new chat); Escape closes the menu
+  setTimeout(() => {
+    const bar = document.getElementById('bar');
+    bar.innerHTML = '<button id="model-btn">Pro 4</button><button class="tgl on">Search</button>' +
+      '<div id="menu" hidden><div class="model-item">Turbo 2.5</div><div class="model-item">Turbo 3.1</div>' +
+      '<div class="model-item sel">Pro 4</div></div>';
+    const menu = document.getElementById('menu'), btn = document.getElementById('model-btn');
+    btn.onclick = () => { menu.hidden = !menu.hidden; };
+    menu.querySelectorAll('.model-item').forEach(it => it.onclick = () => {
+      menu.querySelectorAll('.sel').forEach(x => x.classList.remove('sel'));
+      it.classList.add('sel'); btn.textContent = it.textContent; menu.hidden = true; });
+    bar.querySelector('.tgl').onclick = e => e.target.classList.toggle('on');
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') menu.hidden = true; });
+  }, 800);
+</script>
+<script src="chat.js"></script>
+</body></html>

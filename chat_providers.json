@@ -1,0 +1,368 @@
+{
+  "version": 1,
+  "_comment": "Rules for driving web-chat tabs. Selector lists = ordered candidates (first match wins). '{origin}' in goto URLs = origin of the tab itself. Verified on live chats 2026-12-07; real chat UIs change: fix selectors here, no code changes needed.",
+  "defaults": {
+    "timeouts": {
+      "new_chat_ms": 15000,
+      "input_ms": 10000,
+      "response_start_ms": 45000,
+      "response_total_ms": 240000,
+      "stable_ms": 1500,
+      "block_wait_ms": 60000,
+      "poll_ms": 250
+    },
+    "input_methods": [
+      "fill",
+      "insert_text",
+      "paste"
+    ],
+    "blocked": {
+      "captcha": [
+        "iframe[src*='challenges.cloudflare.com']",
+        "#challenge-form",
+        "#cf-challenge-running",
+        "iframe[src*='recaptcha']",
+        "iframe[src*='hcaptcha']"
+      ],
+      "url_contains": [
+        "/login",
+        "/sign_in",
+        "/signin",
+        "/sign-in",
+        "accounts.google.com",
+        "/auth/"
+      ]
+    }
+  },
+  "providers": {
+    "deepseek": {
+      "title": "DeepSeek",
+      "start_url": "https://chat.deepseek.com/",
+      "hosts": [
+        "chat.deepseek.com"
+      ],
+      "new_chat": [
+        {
+          "action": "goto",
+          "url": "{origin}/"
+        },
+        {
+          "action": "wait",
+          "ms": 600
+        }
+      ],
+      "setup": [
+        {
+          "kind": "toggle",
+          "label": "DeepThink",
+          "items": "div.ds-toggle-button",
+          "text": "DeepThink|Глубок",
+          "on": false,
+          "on_when": ".ds-toggle-button--selected"
+        },
+        {
+          "kind": "toggle",
+          "label": "Поиск",
+          "items": "div.ds-toggle-button",
+          "text": "^(Search|Поиск)",
+          "on": false,
+          "on_when": ".ds-toggle-button--selected"
+        }
+      ],
+      "input": {
+        "selectors": [
+          "textarea[placeholder]",
+          "textarea"
+        ]
+      },
+      "send": {
+        "selectors": [
+          "div.ds-button--primary.ds-button--circle:not(.ds-button--disabled)"
+        ],
+        "fallback_key": "Enter"
+      },
+      "stop_generating": {
+        "selectors": [
+          "div.ds-button--primary.ds-button--circle:not(.ds-button--disabled):has(path[d^='M2 4.88'])"
+        ]
+      },
+      "last_response": {
+        "selectors": [
+          ".ds-markdown.ds-assistant-message-main-content",
+          ".ds-markdown"
+        ],
+        "code_selectors": [
+          "pre"
+        ],
+        "exclude": [
+          ".ds-think-content"
+        ]
+      },
+      "blocked": {
+        "login": [
+          "input[type='password']"
+        ]
+      },
+      "error_texts": [
+        "Server busy",
+        "服务器繁忙",
+        "Too many requests",
+        "rate limit"
+      ]
+    },
+    "gemini": {
+      "title": "Gemini",
+      "start_url": "https://gemini.google.com/app",
+      "hosts": [
+        "gemini.google.com"
+      ],
+      "new_chat": [
+        {
+          "action": "click",
+          "selector": "button[aria-label='Новый чат'], button[aria-label='New chat'], a[aria-label='Новый чат'][href='/app']",
+          "else_goto": "{origin}/app"
+        },
+        {
+          "action": "wait",
+          "ms": 400
+        }
+      ],
+      "setup": [
+        {
+          "kind": "select",
+          "label": "Модель",
+          "open": [
+            "button[aria-label^='Выбор режима'], button[aria-label*='mode' i]"
+          ],
+          "items": "gem-menu-item[role='menuitemradio']",
+          "prefer": [
+            "Повседневн|Everyday|Быстр|Fast|Flash"
+          ],
+          "pick": "newest",
+          "selected": "[aria-checked='true']"
+        }
+      ],
+      "input": {
+        "selectors": [
+          "rich-textarea .ql-editor[contenteditable='true']",
+          "div.ql-editor[contenteditable='true']",
+          "[contenteditable='true'][role='textbox']"
+        ],
+        "attachment_selectors": [
+          "uploader-file-preview",
+          "[class*='file-preview']"
+        ]
+      },
+      "send": {
+        "selectors": [
+          "button[aria-label*='Отправить сообщение']",
+          "button[aria-label*='Send message' i]",
+          "button.send-button"
+        ],
+        "fallback_key": "Enter"
+      },
+      "stop_generating": {
+        "selectors": [
+          "button[aria-label*='Остановить']",
+          "button[aria-label*='Stop' i]"
+        ]
+      },
+      "last_response": {
+        "selectors": [
+          "message-content .markdown-main-panel",
+          "message-content .markdown"
+        ],
+        "code_selectors": [
+          "code-block pre",
+          "pre"
+        ],
+        "exclude": [
+          "model-thoughts",
+          ".thoughts-container"
+        ]
+      },
+      "blocked": {
+        "login": [
+          "a[href*='ServiceLogin']"
+        ]
+      },
+      "error_texts": [
+        "Something went wrong",
+        "Что-то пошло не так",
+        "reached your limit",
+        "достигли лимита"
+      ]
+    },
+    "qwen": {
+      "title": "Qwen",
+      "start_url": "https://chat.qwen.ai/",
+      "hosts": [
+        "chat.qwen.ai"
+      ],
+      "new_chat": [
+        {
+          "action": "click",
+          "selector": "div.new-chat, .sidebar-entry-fixed-list__item[aria-label='Новый чат'], [aria-label='New chat']",
+          "else_goto": "{origin}/"
+        },
+        {
+          "action": "wait_for",
+          "selector": "textarea.message-input-textarea",
+          "timeout_ms": 15000
+        },
+        {
+          "action": "wait",
+          "ms": 600
+        }
+      ],
+      "setup": [
+        {
+          "kind": "select",
+          "label": "Модель",
+          "open": [
+            ".wms-trigger"
+          ],
+          "items": ".wms-list__item",
+          "prefer": [
+            "Flash",
+            "Turbo",
+            "Plus"
+          ],
+          "pick": "newest",
+          "selected": ".wms-list__item--selected, [aria-selected='true']"
+        },
+        {
+          "kind": "select",
+          "label": "Режим",
+          "open": [
+            ".qwen-chat-v2-dropdown-menu-select-button"
+          ],
+          "items": ".qwen-chat-v2-dropdown-menu-item",
+          "prefer": [
+            "^(Быстр|Fast|Instant)"
+          ],
+          "pick": "first",
+          "selected": ".qwen-chat-v2-dropdown-menu-item-selected"
+        }
+      ],
+      "input": {
+        "selectors": [
+          "textarea.message-input-textarea",
+          "textarea[placeholder]",
+          "textarea"
+        ]
+      },
+      "send": {
+        "selectors": [
+          "button.send-button:not(.disabled)"
+        ],
+        "fallback_key": "Enter"
+      },
+      "stop_generating": {
+        "selectors": [
+          "button.stop-button"
+        ]
+      },
+      "last_response": {
+        "selectors": [
+          ".response-message-content.phase-answer",
+          ".response-message-content"
+        ],
+        "code_selectors": [],
+        "copy_selectors": [
+          ".qwen-markdown-code-header-action-item"
+        ],
+        "exclude": []
+      },
+      "blocked": {
+        "login": [
+          "input[type='password']"
+        ]
+      },
+      "error_texts": [
+        "Too many requests",
+        "rate limit",
+        "请求过于频繁"
+      ]
+    },
+    "kimi": {
+      "title": "Kimi",
+      "start_url": "https://www.kimi.ai/",
+      "hosts": [
+        "kimi.moonshot.cn",
+        "kimi.ai",
+        "www.kimi.ai"
+      ],
+      "new_chat": [
+        {
+          "action": "click",
+          "selector": "a[data-testid='sidebar-new-chat'], a.logo[aria-label]",
+          "else_goto": "{origin}/"
+        },
+        {
+          "action": "wait",
+          "ms": 400
+        }
+      ],
+      "setup": [
+        {
+          "kind": "select",
+          "label": "Модель",
+          "open": [
+            "[data-testid='model-select-trigger']"
+          ],
+          "items": ".model-item[role='menuitemradio']",
+          "prefer": [
+            "^(Быстр|Fast|Instant)"
+          ],
+          "pick": "newest",
+          "selected": "[aria-checked='true']"
+        }
+      ],
+      "input": {
+        "selectors": [
+          ".chat-input-editor[contenteditable='true']",
+          "div[contenteditable='true'][role='textbox']"
+        ],
+        "attachment_selectors": [
+          "[class*='file-card']",
+          "[class*='attachment']"
+        ]
+      },
+      "send": {
+        "selectors": [
+          ".send-button-container:not(.disabled):not(.stop):not(.loading)"
+        ],
+        "fallback_key": "Enter"
+      },
+      "stop_generating": {
+        "selectors": [
+          ".send-button-container.stop",
+          ".send-button-container.loading"
+        ]
+      },
+      "last_response": {
+        "selectors": [
+          ".segment-assistant .markdown",
+          ".chat-content-item-assistant .markdown"
+        ],
+        "code_selectors": [
+          "pre"
+        ],
+        "exclude": []
+      },
+      "blocked": {
+        "login": [
+          "input[type='password']",
+          "[class*='login-modal']"
+        ]
+      },
+      "error_texts": [
+        "Too many requests",
+        "rate limit",
+        "请求过于频繁",
+        "服务繁忙"
+      ]
+    }
+  }
+}

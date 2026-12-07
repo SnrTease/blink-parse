@@ -1,0 +1,24 @@
+# local settings (copied from .env.example by blinkparse.bat)
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+
+# exports and scratch files
+*.csv
+*.log
+*.tmp

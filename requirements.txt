@@ -1,0 +1,12 @@
+fastapi>=0.115
+uvicorn>=0.30
+playwright>=1.48
+pydantic>=2.9
+pydantic-settings>=2.5
+markdownify>=0.13
+beautifulsoup4>=4.12
+
+# tests
+pytest>=8
+pytest-asyncio>=0.24
+httpx>=0.27

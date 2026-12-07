@@ -1,0 +1,1269 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BlinkParse</title>
+<style>
+:root {
+  --bg: #0e1015;
+  --panel: #161a22;
+  --panel2: #1c212b;
+  --border: #272d39;
+  --text: #d6dbe5;
+  --muted: #8a93a5;
+  --accent: #5b9dff;
+  --accent-dim: rgba(91, 157, 255, .14);
+  --ok: #4cc38a;
+  --warn: #e3a93c;
+  --err: #ef6b6b;
+  --mono: ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace;
+  --sans: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
+body { min-height: 100vh; }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.hidden { display: none !important; }
+
+header {
+  position: sticky; top: 0; z-index: 10;
+  background: rgba(14, 16, 21, .94); backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 20px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px;
+}
+.brand { font-weight: 700; font-size: 17px; letter-spacing: .2px; }
+.brand span { color: var(--accent); }
+.cdp { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; flex: none; }
+.dot.ready, .dot.ok { background: var(--ok); }
+.dot.busy { background: var(--accent); animation: pulse 1.1s ease-in-out infinite; }
+.dot.blocked, .dot.err { background: var(--err); }
+.dot.cooldown { background: var(--warn); }
+@keyframes pulse { 50% { opacity: .35; } }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--panel); font-size: 12.5px;
+}
+.chip.empty { opacity: .5; }
+.chip .cnt { color: var(--muted); }
+.chip .dots { display: inline-flex; gap: 3px; }
+.chip .dots .dot { width: 7px; height: 7px; }
+
+main { max-width: 1200px; margin: 0 auto; padding: 16px 20px 40px; display: flex; flex-direction: column; gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.card h2 { margin: 0 0 10px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.card h2 .right { float: right; text-transform: none; letter-spacing: 0; font-weight: 400; }
+
+.warnings { display: flex; flex-direction: column; gap: 6px; }
+.warnings:empty { display: none; }
+.note {
+  padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--panel2); font-size: 13px;
+}
+.note.warn { border-color: rgba(227, 169, 60, .5); background: rgba(227, 169, 60, .08); color: #f0cf8a; }
+.note.err { border-color: rgba(239, 107, 107, .5); background: rgba(239, 107, 107, .08); color: #f4a3a3; }
+.note code { font-family: var(--mono); font-size: 12.5px; }
+
+.form { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 18px; }
+@media (max-width: 860px) { .form { grid-template-columns: 1fr; } }
+.fields { display: flex; flex-direction: column; gap: 12px; }
+label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+input[type=text], input[type=url], input[type=number], select, textarea {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 7px;
+  padding: 7px 10px; color: var(--text); width: 100%; outline: none;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-dim); }
+textarea { min-height: 84px; resize: vertical; }
+.opts { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.opts label.f { flex: 0 1 auto; }
+.opts label.f.n { width: 110px; }
+.opts label.f.s { min-width: 210px; flex: 1 1 210px; }
+.btns { display: flex; gap: 8px; margin-left: auto; align-items: center; }
+button {
+  background: var(--panel2); border: 1px solid var(--border); border-radius: 7px;
+  padding: 7px 16px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: #3a4252; background: #222836; }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #07101f; font-weight: 600; }
+button.primary:hover:not(:disabled) { background: #7ab2ff; border-color: #7ab2ff; }
+button.danger { border-color: rgba(239, 107, 107, .55); color: #f4a3a3; }
+button.small { padding: 3px 10px; font-size: 12.5px; }
+
+.tabs-box { border-left: 1px solid var(--border); padding-left: 18px; min-width: 0; }
+@media (max-width: 860px) { .tabs-box { border-left: 0; padding-left: 0; border-top: 1px solid var(--border); padding-top: 12px; } }
+.tabs-box h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.tgroup { margin-bottom: 8px; }
+.tgroup .gt { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+.trow { display: flex; align-items: center; gap: 8px; padding: 2px 0; cursor: pointer; min-width: 0; }
+.trow .tt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; font-size: 13px; }
+.trow .ts { color: var(--muted); font-size: 11.5px; flex: none; }
+.trow input { accent-color: var(--accent); flex: none; }
+.muted { color: var(--muted); }
+.small-t { font-size: 12.5px; }
+
+.stages { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.stg {
+  padding: 3px 11px; border-radius: 999px; font-size: 12.5px;
+  border: 1px solid var(--border); color: var(--muted); background: var(--bg);
+}
+.stg.active { color: var(--accent); border-color: var(--accent); background: var(--accent-dim); }
+.stg.done { color: var(--ok); border-color: rgba(76, 195, 138, .4); }
+.stg.failed { color: var(--err); border-color: rgba(239, 107, 107, .5); }
+.progress-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; font-size: 12.5px; color: var(--muted); }
+.bar { flex: 1 1 auto; height: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 99px; overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s; }
+.pl { min-width: 190px; text-align: right; font-variant-numeric: tabular-nums; }
+.actions { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.actions:empty { display: none; }
+.action {
+  padding: 9px 12px; border-radius: 8px; border: 1px solid var(--warn);
+  background: rgba(227, 169, 60, .13); color: #f6d894; font-weight: 600;
+  animation: attn 1.6s ease-in-out infinite;
+}
+@keyframes attn { 50% { background: rgba(227, 169, 60, .25); } }
+.log-tools { display: flex; gap: 14px; align-items: center; font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
+.log-tools label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+.log-tools input { accent-color: var(--accent); }
+#log {
+  font: 12.5px/1.5 var(--mono); background: #0a0c10; border: 1px solid var(--border);
+  border-radius: 8px; height: 220px; min-height: 90px; overflow: auto; padding: 6px 10px; resize: vertical;
+}
+#log .line { white-space: pre-wrap; word-break: break-word; }
+#log .t { color: #596072; margin-right: 8px; }
+#log .lv-debug { color: #5d6577; }
+#log .lv-info { color: #b9c0cf; }
+#log .lv-warn { color: var(--warn); }
+#log .lv-error { color: var(--err); }
+#log .lv-stage { color: var(--accent); }
+#log .lv-ok { color: var(--ok); }
+#log .attn { background: rgba(227, 169, 60, .16); border-left: 3px solid var(--warn); padding-left: 7px; font-weight: 700; }
+#log .lv-action { color: #ffd98a; }
+#log .chatbtn { font-size: 11px; padding: 0 7px; margin-left: 8px; border-radius: 5px; line-height: 1.5; }
+#log.hide-debug .lv-debug { display: none; }
+.tabs-box .rbtn { margin-top: 6px; }
+.hist-tools { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
+.hist-list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; max-height: 300px; overflow: auto; }
+.hrow { display: grid; grid-template-columns: 130px minmax(0, 1.2fr) minmax(0, 1.6fr) 60px 92px minmax(0, .8fr) auto; gap: 4px 10px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--border); cursor: pointer; font-size: 12.5px; }
+.hrow:last-child { border-bottom: 0; }
+.hrow:hover { background: rgba(255, 255, 255, .03); }
+.hrow.sel { background: var(--accent-dim); }
+.hrow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.hrow .hb { display: flex; gap: 4px; }
+@media (max-width: 860px) { .hrow { grid-template-columns: 1fr 1fr; } .hrow > span { white-space: normal; } }
+.badge.completed { color: var(--ok); border-color: rgba(76, 195, 138, .45); }
+.badge.failed { color: var(--err); border-color: rgba(239, 107, 107, .5); }
+.badge.cancelled, .badge.running { color: var(--warn); border-color: rgba(227, 169, 60, .5); }
+.chat-row { display: flex; gap: 10px; align-items: center; padding: 3px 0; font-size: 12.5px; }
+
+.res-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; }
+.res-head .grow { flex: 1 1 auto; min-width: 0; }
+.badge { font-size: 11.5px; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--border); color: var(--muted); }
+.badge.partial { color: var(--warn); border-color: rgba(227, 169, 60, .5); }
+.badge.final { color: var(--ok); border-color: rgba(76, 195, 138, .45); }
+.twrap { overflow: auto; max-height: 62vh; border: 1px solid var(--border); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; max-width: 380px; overflow-wrap: anywhere; }
+th { position: sticky; top: 0; background: var(--panel2); font-weight: 600; font-size: 12px; white-space: nowrap; z-index: 1; }
+tbody tr:hover td { background: rgba(255, 255, 255, .02); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.nil { color: #4b5263; }
+td.src { font-size: 12px; }
+tr.partial td { opacity: .55; }
+td.unv { background: rgba(227, 169, 60, .12); box-shadow: inset 0 -2px 0 rgba(227, 169, 60, .55); }
+.empty-t { padding: 26px; text-align: center; color: var(--muted); }
+
+.sub { margin-top: 14px; }
+.sub h3 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.report { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+.kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.kv > div { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 7px 11px; }
+.kv .k { font-size: 11.5px; color: var(--muted); }
+.kv .v { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+details { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+details summary { cursor: pointer; }
+details ul { margin: 6px 0 0; padding-left: 20px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">Blink<span>Parse</span></div>
+  <div class="cdp" id="cdp"><span class="dot"></span><span>Проверка соединения…</span></div>
+  <div class="chips" id="chips"></div>
+  <button class="small" id="btnRefresh" type="button">Обновить</button>
+</header>
+
+<main>
+  <div class="warnings" id="warnings"></div>
+
+  <section class="card">
+    <h2>Задача</h2>
+    <div class="form">
+      <div class="fields">
+        <label class="f">Адрес страницы
+          <input type="url" id="url" placeholder="https://example.com/catalog" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="f">Что нужно извлечь
+          <textarea id="query" placeholder="Например: все товары с названием, ценой и ссылкой, дешевле 5000, по возрастанию цены. Ctrl+Enter, чтобы запустить."></textarea>
+        </label>
+        <div class="opts">
+          <label class="f n">Макс. страниц
+            <input type="number" id="maxPages" min="1" max="100" step="1" value="20">
+          </label>
+          <label class="f s">Переход по ссылкам
+            <select id="follow">
+              <option value="auto">Авто (решает ИИ)</option>
+              <option value="yes">Да, обходить ссылки</option>
+              <option value="no">Нет, только эта страница</option>
+            </select>
+          </label>
+          <div class="btns">
+            <span class="muted small-t" id="runStatus"></span>
+            <button type="button" class="danger" id="btnStop" disabled>Стоп</button>
+            <button type="button" class="primary" id="btnStart">Старт</button>
+          </div>
+        </div>
+        <div class="note err hidden" id="errBox"></div>
+      </div>
+      <div class="tabs-box">
+        <h3>Вкладки ИИ</h3>
+        <div id="tabsList"><span class="muted small-t">Нет данных</span></div>
+        <button type="button" class="small rbtn" id="btnTabsRefresh" title="Новый пустой чат и повторная настройка модели в свободных вкладках">Обновить чаты</button>
+        <div class="warnings" id="roleWarn" style="margin-top:8px"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Ход работы <span class="right muted" id="elapsed"></span></h2>
+    <div class="stages" id="stages"></div>
+    <div class="progress-row"><div class="bar"><i id="barFill"></i></div><div class="pl" id="progLabel">—</div></div>
+    <div class="actions" id="actions"></div>
+    <div class="log-tools">
+      <label><input type="checkbox" id="showDebug"> Показывать debug</label>
+      <button type="button" class="small" id="btnClearLog">Очистить лог</button>
+    </div>
+    <div id="log" class="hide-debug" aria-live="off"></div>
+  </section>
+
+  <section class="card">
+    <h2>Результат</h2>
+    <div class="res-head">
+      <div class="grow">
+        <span class="badge hidden" id="resBadge"></span>
+        <span class="muted small-t" id="resInfo"></span>
+      </div>
+      <button type="button" class="small" id="btnJson" disabled>Экспорт JSON</button>
+      <button type="button" class="small" id="btnCsv" disabled>Экспорт CSV</button>
+    </div>
+    <div class="twrap"><table id="tbl"><thead></thead><tbody></tbody></table><div class="empty-t" id="tblEmpty">Результатов пока нет</div></div>
+    <div class="sub hidden" id="criticBox"><h3>Отчёт Критика</h3><div class="report" id="criticText"></div><div id="criticDetails"></div></div>
+    <div class="sub hidden" id="statsBox"><h3>Статистика</h3><div class="kv" id="stats"></div></div>
+    <div class="sub hidden" id="chatsBox"><h3>Чаты задачи</h3><div id="chatsList"></div></div>
+  </section>
+
+  <section class="card">
+    <h2>История <span class="right"><button type="button" class="small" id="btnHistReload">Обновить</button> <button type="button" class="small" id="btnHistToggle">Свернуть</button></span></h2>
+    <div id="histBody">
+      <div class="hist-list" id="histList"></div>
+      <div class="muted small-t" id="histMsg" style="margin-top:6px"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+
+// ---------- helpers ----------
+const $ = (s) => document.querySelector(s);
+function el(tag, opts, ...kids) {
+  const n = document.createElement(tag);
+  if (opts) {
+    if (opts.cls) n.className = opts.cls;
+    if (opts.text !== undefined) n.textContent = opts.text;
+    if (opts.title) n.title = opts.title;
+  }
+  for (const k of kids) if (k) n.append(k);
+  return n;
+}
+function safeUrl(s) {
+  if (typeof s !== "string") return null;
+  const t = s.trim();
+  if (!/^https?:\/\//i.test(t)) return null;
+  try { const u = new URL(t); return (u.protocol === "http:" || u.protocol === "https:") ? u.href : null; }
+  catch { return null; }
+}
+function makeLink(href, text) {
+  const a = document.createElement("a");
+  a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = text;
+  return a;
+}
+const nf = new Intl.NumberFormat("ru-RU");
+const fmtN = (n) => (typeof n === "number" ? nf.format(n) : String(n ?? "—"));
+function fmtMs(ms) {
+  if (typeof ms !== "number") return "—";
+  if (ms < 1000) return ms + " мс";
+  if (ms < 60000) return (ms / 1000).toFixed(1) + " с";
+  const s = Math.round(ms / 1000);
+  return Math.floor(s / 60) + " мин " + (s % 60) + " с";
+}
+const pad2 = (n) => String(n).padStart(2, "0");
+function fmtTime(ts) {
+  const d = ts ? new Date(ts) : new Date();
+  if (isNaN(d)) return "--:--:--";
+  return pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+}
+function errText(e) { return String((e && e.message) || e); }
+
+const STAGES = [
+  ["fetch", "Загрузка"], ["route", "Маршрут"], ["crawl", "Обход"], ["extract", "Извлечение"],
+  ["verify", "Проверка"], ["critic", "Критик"], ["finalize", "Финал"],
+];
+const ROLE_RU = { router: "Router", worker: "Worker", critic: "Critic" };
+const STATE_RU = { ready: "готова", busy: "занята", blocked: "ждёт вас", cooldown: "пауза" };
+const EVENT_TYPES = [
+  "job.started", "stage", "log", "page.fetched", "page.failed", "router.plan", "llm.call", "tab.state",
+  "worker.done", "worker.failed", "rows.partial", "progress", "verify.done", "critic.report",
+  "job.completed", "job.failed", "job.cancelled",
+];
+const TERMINAL = new Set(["job.completed", "job.failed", "job.cancelled"]);
+
+// ---------- state ----------
+const S = {
+  health: null, healthErr: null, healthBusy: false,
+  tabs: new Map(),          // tab_id -> {tab_id, provider, title, url, state}
+  deselected: new Set(),    // tab_ids unchecked by the user
+  needAction: new Map(),    // tab_id -> message
+  job: null,                // {id, es, lastSeq, done, lost, t0}
+  running: false,
+  columns: [], plan: null,
+  rows: [], partialMap: new Map(), isPartial: true, resultKind: null,
+  exportable: null,         // {jobId, columns, rows}
+  stageState: {},
+};
+
+// ---------- persistence ----------
+const LS_KEY = "blinkparse.form.v1";
+function saveForm() {
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify({
+      url: $("#url").value, query: $("#query").value,
+      max_pages: $("#maxPages").value, follow_links: $("#follow").value,
+    }));
+  } catch { /* storage unavailable */ }
+}
+function loadForm() {
+  try {
+    const v = JSON.parse(localStorage.getItem(LS_KEY) || "null");
+    if (!v) return;
+    if (typeof v.url === "string") $("#url").value = v.url;
+    if (typeof v.query === "string") $("#query").value = v.query;
+    if (v.max_pages) $("#maxPages").value = v.max_pages;
+    if (["auto", "yes", "no"].includes(v.follow_links)) $("#follow").value = v.follow_links;
+  } catch { /* ignore */ }
+}
+
+// ---------- health / header ----------
+async function loadHealth() {
+  if (S.healthBusy) return;
+  S.healthBusy = true;
+  try {
+    const r = await fetch("/api/health", { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    S.health = await r.json();
+    S.healthErr = null;
+    const seen = new Set();
+    for (const p of S.health.providers || []) for (const t of p.tabs || []) {
+      seen.add(t.tab_id);
+      S.tabs.set(t.tab_id, { ...t });
+    }
+    for (const id of [...S.tabs.keys()]) if (!seen.has(id) && !S.running) S.tabs.delete(id);
+    clearReadyActions();
+  } catch (e) {
+    S.healthErr = errText(e);
+  } finally {
+    S.healthBusy = false;
+  }
+  renderHealth();
+}
+
+function clearReadyActions() {
+  let ch = false;
+  for (const id of [...S.needAction.keys()]) {
+    const t = S.tabs.get(id);
+    if (t && (t.state === "ready" || t.state === "busy")) { S.needAction.delete(id); ch = true; }
+  }
+  if (ch) renderActions();
+}
+
+function providerTitle(id) {
+  const p = (S.health && S.health.providers || []).find((x) => x.id === id);
+  return p ? p.title : id;
+}
+function tabLabel(id) {
+  const t = S.tabs.get(id);
+  if (!t) return "вкладка " + String(id).slice(0, 8);
+  return providerTitle(t.provider) + (t.title ? " «" + t.title + "»" : "");
+}
+
+let lastSig = "";
+function renderHealth() {
+  renderCdp();
+  renderWarnings();
+  const sig = JSON.stringify([
+    S.running, [...S.deselected],
+    (S.health && S.health.providers || []).map((p) => [p.id, p.title]),
+    [...S.tabs.values()].map((t) => [t.tab_id, t.provider, t.title, t.state]),
+    S.health && S.health.connected_tabs,
+  ]);
+  if (sig !== lastSig) { lastSig = sig; renderChips(); renderTabList(); }
+  renderRoleWarn();
+}
+
+function renderCdp() {
+  const box = $("#cdp");
+  box.replaceChildren();
+  const h = S.health;
+  if (S.healthErr && !h) {
+    box.append(el("span", { cls: "dot err" }), el("span", { text: "Сервер недоступен: " + S.healthErr }));
+    return;
+  }
+  if (!h) { box.append(el("span", { cls: "dot" }), el("span", { text: "Проверка соединения…" })); return; }
+  if (h.cdp && h.cdp.connected) {
+    box.append(el("span", { cls: "dot ok" }),
+      el("span", { text: "ИИ-браузер подключён" + (h.cdp.browser ? " · " + h.cdp.browser : ""), title: h.cdp.url }));
+  } else {
+    box.append(el("span", { cls: "dot err" }),
+      el("span", { text: "ИИ-браузер не подключён" + (h.cdp && h.cdp.error ? ": " + h.cdp.error : ""), title: h.cdp ? h.cdp.url : "" }));
+  }
+  if (S.healthErr) box.append(el("span", { text: " (обновление не удалось: " + S.healthErr + ")" }));
+}
+
+function renderWarnings() {
+  const box = $("#warnings");
+  box.replaceChildren();
+  const h = S.health;
+  if (!h) return;
+  if (!(h.cdp && h.cdp.connected)) {
+    const n = el("div", { cls: "note err" });
+    n.append("Нет соединения с ИИ-браузером. Запустите ", el("code", { text: "start_ai_browser.bat" }),
+      ", войдите в чаты и нажмите «Обновить».");
+    box.append(n);
+  }
+  if (h.scraper_ready === false) box.append(el("div", { cls: "note warn", text: "Браузер-скрейпер ещё не запущен на сервере." }));
+  for (const role of ["router", "worker", "critic"]) {
+    if (h.roles_ready && h.roles_ready[role] === false) {
+      const provs = (h.roles && h.roles[role] || []).join(", ");
+      box.append(el("div", { cls: "note warn", text: "Роль " + ROLE_RU[role] + ": нет открытых вкладок" + (provs ? " (нужны: " + provs + ")" : "") + "." }));
+    }
+  }
+}
+
+function renderChips() {
+  const box = $("#chips");
+  box.replaceChildren();
+  const h = S.health;
+  if (!h) return;
+  for (const p of h.providers || []) {
+    const tabs = [...S.tabs.values()].filter((t) => t.provider === p.id);
+    const cnt = h.connected_tabs && h.connected_tabs[p.id] !== undefined ? h.connected_tabs[p.id] : tabs.length;
+    const chip = el("span", { cls: "chip" + (cnt ? "" : " empty") });
+    chip.append(el("span", { text: p.title }), el("span", { cls: "cnt", text: String(cnt) }));
+    if (tabs.length) {
+      const dots = el("span", { cls: "dots" });
+      for (const t of tabs) dots.append(el("span", { cls: "dot " + t.state, title: (t.title || t.provider) + " — " + (STATE_RU[t.state] || t.state) }));
+      chip.append(dots);
+    }
+    box.append(chip);
+  }
+}
+
+function renderTabList() {
+  const box = $("#tabsList");
+  box.replaceChildren();
+  const h = S.health;
+  if (!h) { box.append(el("span", { cls: "muted small-t", text: S.healthErr ? "Нет данных" : "Загрузка…" })); return; }
+  let any = false;
+  for (const p of h.providers || []) {
+    const tabs = [...S.tabs.values()].filter((t) => t.provider === p.id);
+    if (!tabs.length) continue;
+    any = true;
+    const g = el("div", { cls: "tgroup" }, el("div", { cls: "gt", text: p.title }));
+    tabs.forEach((t, i) => {
+      const row = el("label", { cls: "trow", title: t.url || "" });
+      const cb = document.createElement("input");
+      cb.type = "checkbox"; cb.checked = !S.deselected.has(t.tab_id); cb.disabled = S.running;
+      cb.addEventListener("change", () => {
+        if (cb.checked) S.deselected.delete(t.tab_id); else S.deselected.add(t.tab_id);
+        lastSig = ""; renderRoleWarn();
+      });
+      row.append(cb, el("span", { cls: "dot " + t.state }),
+        el("span", { cls: "tt", text: (i + 1) + ". " + (t.title || t.url || t.tab_id) }),
+        el("span", { cls: "ts", text: STATE_RU[t.state] || t.state }));
+      g.append(row);
+    });
+    box.append(g);
+  }
+  if (!any) box.append(el("span", { cls: "muted small-t", text: "Вкладки чатов не найдены. Откройте DeepSeek, Gemini, Qwen или Kimi в ИИ-браузере." }));
+}
+
+function selectedTabIds() {
+  const all = [...S.tabs.keys()];
+  const sel = all.filter((id) => !S.deselected.has(id));
+  return { all, sel };
+}
+function renderRoleWarn() {
+  const box = $("#roleWarn");
+  box.replaceChildren();
+  const h = S.health;
+  if (!h || !h.roles) return;
+  const { all, sel } = selectedTabIds();
+  if (!all.length) return;
+  if (!sel.length) { box.append(el("div", { cls: "note warn", text: "Не выбрано ни одной вкладки." })); return; }
+  for (const role of ["router", "worker", "critic"]) {
+    const provs = h.roles[role] || [];
+    const ok = sel.some((id) => provs.includes(S.tabs.get(id).provider));
+    if (!ok) box.append(el("div", { cls: "note warn", text: "Для роли " + ROLE_RU[role] + " нет выбранных вкладок (" + provs.join(", ") + ")." }));
+  }
+}
+
+// ---------- log ----------
+const LOG_CAP = 2000;
+const logEl = $("#log");
+let logQ = [], logTimer = null;
+function addLog(level, text, ts, extraCls, chatUrl) {
+  logQ.push([level, text, ts, extraCls, chatUrl]);
+  if (!logTimer) logTimer = setTimeout(flushLog, 60);
+}
+async function openChat(url, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch("/api/chats/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }) });
+    let d = null; try { d = await r.json(); } catch { /* not json */ }
+    if (!r.ok) {
+      const det = d && d.detail;
+      addLog("error", "Не удалось открыть чат: " + (typeof det === "string" ? det : formatApiError(r.status, d)));
+    } else addLog("ok", "Чат открыт в новой вкладке" + (d && d.provider ? " (" + d.provider + ")" : ""));
+  } catch (e) {
+    addLog("error", "Не удалось открыть чат: " + errText(e));
+  } finally { if (btn) btn.disabled = false; }
+}
+function flushLog() {
+  logTimer = null;
+  const q = logQ; logQ = [];
+  const atBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 28;
+  const frag = document.createDocumentFragment();
+  for (const [level, text, ts, extra, chatUrl] of q) {
+    const d = document.createElement("div");
+    d.className = "line lv-" + level + (extra ? " " + extra : "");
+    const t = document.createElement("span");
+    t.className = "t"; t.textContent = fmtTime(ts);
+    const m = document.createElement("span");
+    m.textContent = text;
+    d.append(t, m);
+    if (chatUrl) {
+      const b = el("button", { cls: "small chatbtn", text: "чат", title: "Открыть этот диалог в новой вкладке ИИ-браузера" });
+      b.type = "button";
+      b.addEventListener("click", () => openChat(chatUrl, b));
+      d.append(b);
+    }
+    frag.append(d);
+  }
+  logEl.append(frag);
+  let extra = logEl.childElementCount - LOG_CAP;
+  while (extra-- > 0 && logEl.firstChild) logEl.removeChild(logEl.firstChild);
+  if (atBottom) logEl.scrollTop = logEl.scrollHeight;
+}
+$("#showDebug").addEventListener("change", (e) => logEl.classList.toggle("hide-debug", !e.target.checked));
+$("#btnClearLog").addEventListener("click", () => { logQ = []; logEl.replaceChildren(); });
+
+// ---------- stages / progress / actions ----------
+function buildStages() {
+  const box = $("#stages");
+  box.replaceChildren();
+  for (const [id, label] of STAGES) {
+    const s = el("span", { cls: "stg", text: label });
+    s.dataset.stage = id;
+    box.append(s);
+  }
+}
+function setStage(id, st) {
+  S.stageState[id] = st;
+  const n = document.querySelector('.stg[data-stage="' + id + '"]');
+  if (n) n.className = "stg" + (st ? " " + st : "");
+}
+function resetStages() { S.stageState = {}; for (const [id] of STAGES) setStage(id, ""); }
+function setProgress(done, total, label) {
+  const pct = total > 0 ? Math.min(100, Math.round(done / total * 100)) : 0;
+  $("#barFill").style.width = pct + "%";
+  $("#progLabel").textContent = (label ? label + ": " : "") + (total > 0 ? done + " / " + total : "—");
+}
+function renderActions() {
+  const box = $("#actions");
+  box.replaceChildren();
+  for (const [id, msg] of S.needAction) {
+    box.append(el("div", { cls: "action", text: "Нужно ваше действие во вкладке " + tabLabel(id) + ": " + msg }));
+  }
+}
+
+// ---------- table ----------
+const ROW_CAP = 3000;
+let tblTimer = null;
+function scheduleTable() { if (!tblTimer) tblTimer = setTimeout(() => { tblTimer = null; renderTable(); }, 220); }
+
+function effectiveColumns(rows) {
+  if (S.columns.length) return S.columns;
+  const keys = [];
+  const seen = new Set();
+  for (const r of rows.slice(0, 50)) for (const k of Object.keys(r)) {
+    if (k.startsWith("_") || seen.has(k)) continue;
+    seen.add(k); keys.push(k);
+  }
+  return keys.map((k) => ({ key: k, title: k, type: "string" }));
+}
+
+function fillCell(td, col, row, flags) {
+  const v = row[col.key];
+  if (v === null || v === undefined || v === "") { td.classList.add("nil"); td.textContent = "—"; }
+  else {
+    let link = null;
+    if (typeof v === "string" && (col.type === "url" || /^https?:\/\/\S+$/i.test(v.trim()))) link = safeUrl(v);
+    if (link) td.append(makeLink(link, v));
+    else td.textContent = typeof v === "boolean" ? (v ? "да" : "нет") : (typeof v === "object" ? JSON.stringify(v) : String(v));
+  }
+  if (col.type === "number" || col.type === "integer") td.classList.add("num");
+  if (flags.has("unverified:" + col.key)) {
+    td.classList.add("unv");
+    td.title = "Значение не подтверждено текстом страницы-источника (unverified)";
+  }
+}
+
+function renderTable() {
+  if (tblTimer) { clearTimeout(tblTimer); tblTimer = null; }
+  const rows = S.isPartial ? [...S.partialMap.values()] : S.rows;
+  const cols = effectiveColumns(rows);
+  const thead = $("#tbl thead"), tbody = $("#tbl tbody");
+  thead.replaceChildren(); tbody.replaceChildren();
+  $("#tblEmpty").classList.toggle("hidden", rows.length > 0);
+  $("#tbl").classList.toggle("hidden", !rows.length && !cols.length);
+  if (!cols.length && !rows.length) return;
+  const tr = document.createElement("tr");
+  for (const c of cols) {
+    const th = el("th", { text: c.title, title: c.description || c.key });
+    if (c.type === "number" || c.type === "integer") th.className = "num";
+    tr.append(th);
+  }
+  tr.append(el("th", { text: "Источник" }));
+  thead.append(tr);
+  const frag = document.createDocumentFragment();
+  const shown = rows.length > ROW_CAP ? rows.slice(0, ROW_CAP) : rows;
+  for (const r of shown) {
+    const row = document.createElement("tr");
+    if (S.isPartial) row.className = "partial";
+    const flags = new Set(Array.isArray(r._flags) ? r._flags : []);
+    for (const c of cols) { const td = document.createElement("td"); fillCell(td, c, r, flags); row.append(td); }
+    const std = el("td", { cls: "src" });
+    const su = safeUrl(r._source);
+    if (su) std.append(makeLink(su, r._source)); else if (r._source) std.textContent = String(r._source); else { std.classList.add("nil"); std.textContent = "—"; }
+    row.append(std);
+    frag.append(row);
+  }
+  tbody.append(frag);
+  let info = fmtN(rows.length) + " " + plural(rows.length, "строка", "строки", "строк");
+  if (rows.length > ROW_CAP) info += " (показаны первые " + fmtN(ROW_CAP) + ")";
+  if (S.plan && S.plan.row_entity) info += " · " + S.plan.row_entity;
+  $("#resInfo").textContent = info;
+}
+function plural(n, a, b, c) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return a;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return b;
+  return c;
+}
+function setBadge(kind, label) {
+  const b = $("#resBadge");
+  if (!kind) { b.classList.add("hidden"); return; }
+  b.classList.remove("hidden", "partial", "final");
+  if (kind === "history") { b.textContent = label || "из истории"; }
+  else if (kind === "partial") { b.classList.add("partial"); b.textContent = "Предварительно"; }
+  else if (kind === "cancelled") { b.classList.add("partial"); b.textContent = "Частичный результат (отменено)"; }
+  else { b.classList.add("final"); b.textContent = "Готово"; }
+}
+
+// ---------- critic / stats ----------
+function showCritic(c) {
+  const box = $("#criticBox");
+  const text = (c.report || "").trim();
+  const removed = c.removed || [], patches = c.patches || [];
+  if (!text && !removed.length && !patches.length) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  $("#criticText").textContent = text || "(без текстового отчёта)";
+  const d = $("#criticDetails");
+  d.replaceChildren();
+  const bits = [];
+  bits.push("удалено: " + removed.length, "исправлений: " + patches.length);
+  if (c.sort && c.sort.length) bits.push("сортировка: " + c.sort.map((s) => s.key + " " + s.direction).join(", "));
+  if (c.limit !== null && c.limit !== undefined) bits.push("лимит: " + c.limit);
+  d.append(el("div", { cls: "muted small-t", text: bits.join(" · "), title: "" }));
+  d.firstChild.style.marginTop = "6px";
+  if (removed.length) {
+    const ul = el("ul");
+    for (const r of removed.slice(0, 200)) ul.append(el("li", { text: r.id + " — " + r.reason + (r.note ? ": " + r.note : "") }));
+    d.append(el("details", null, el("summary", { text: "Удалённые строки" }), ul));
+  }
+  if (patches.length) {
+    const ul = el("ul");
+    for (const p of patches.slice(0, 200)) ul.append(el("li", { text: p.id + " · " + p.key + " → " + JSON.stringify(p.value) + (p.reason ? " (" + p.reason + ")" : "") }));
+    d.append(el("details", null, el("summary", { text: "Исправления значений" }), ul));
+  }
+}
+function showStats(st) {
+  const box = $("#statsBox");
+  if (!st) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  const used = Object.entries(st.providers_used || {}).map(([k, v]) => k + " ×" + v).join(", ") || "—";
+  const items = [
+    ["Страницы", fmtN(st.pages_fetched) + (st.pages_failed ? " (ошибок: " + fmtN(st.pages_failed) + ")" : "")],
+    ["Вызовы ИИ", fmtN(st.llm_calls) + (st.llm_failed_calls ? " (неудачных: " + fmtN(st.llm_failed_calls) + ")" : "")],
+    ["Символы отправлено / получено", fmtN(st.chars_in) + " / " + fmtN(st.chars_out)],
+    ["Время ответов ИИ", fmtMs(st.llm_ms)],
+    ["Строки: сырые → итог", fmtN(st.rows_raw) + " → " + fmtN(st.rows_final)],
+    ["Дубликатов удалено", fmtN(st.duplicates_removed)],
+    ["Длительность", fmtMs(st.duration_ms)],
+    ["Провайдеры", used],
+  ];
+  const k = $("#stats");
+  k.replaceChildren();
+  for (const [a, b] of items) k.append(el("div", null, el("div", { cls: "k", text: a }), el("div", { cls: "v", text: b })));
+}
+
+// ---------- export ----------
+function csvCell(v) {
+  if (v === null || v === undefined) return "";
+  let s = typeof v === "object" ? JSON.stringify(v) : String(v);
+  if (/[;"\r\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+function buildCsv(columns, rows) {
+  const lines = [[...columns.map((c) => c.title), "Источник"].map(csvCell).join(";")];
+  for (const r of rows) lines.push([...columns.map((c) => csvCell(r[c.key])), csvCell(r._source)].join(";"));
+  return "﻿" + lines.join("\r\n") + "\r\n";
+}
+function buildJson(columns, rows) {
+  const out = rows.map((r) => {
+    const o = {};
+    for (const c of columns) o[c.key] = r[c.key] === undefined ? null : r[c.key];
+    o._source = r._source === undefined ? null : r._source;
+    return o;
+  });
+  return JSON.stringify(out, null, 2);
+}
+function download(name, blob) {
+  const a = document.createElement("a");
+  const url = URL.createObjectURL(blob);
+  a.href = url; a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 15000);
+}
+$("#btnJson").addEventListener("click", () => {
+  const e = S.exportable; if (!e) return;
+  download("blinkparse-" + e.jobId + ".json", new Blob([buildJson(e.columns, e.rows)], { type: "application/json;charset=utf-8" }));
+});
+$("#btnCsv").addEventListener("click", () => {
+  const e = S.exportable; if (!e) return;
+  download("blinkparse-" + e.jobId + ".csv", new Blob([buildCsv(e.columns, e.rows)], { type: "text/csv;charset=utf-8" }));
+});
+function setExportable(jobId, columns, rows) {
+  S.exportable = { jobId, columns, rows };
+  $("#btnJson").disabled = false; $("#btnCsv").disabled = false;
+}
+
+// ---------- job lifecycle ----------
+function showError(msg) {
+  const b = $("#errBox");
+  if (!msg) { b.classList.add("hidden"); b.textContent = ""; return; }
+  b.classList.remove("hidden"); b.textContent = msg;
+}
+function setRunning(on) {
+  S.running = on;
+  updateRefreshBtn();
+  $("#btnStart").disabled = on;
+  $("#btnStop").disabled = !on;
+  for (const id of ["#url", "#query", "#maxPages", "#follow"]) $(id).disabled = on;
+  lastSig = "";
+  renderHealth();
+}
+let elapsedTimer = null;
+function startElapsed() {
+  stopElapsed();
+  const t0 = Date.now();
+  const upd = () => { $("#elapsed").textContent = "прошло " + fmtMs(Math.floor((Date.now() - t0) / 1000) * 1000); };
+  upd(); elapsedTimer = setInterval(upd, 1000);
+}
+function stopElapsed() { if (elapsedTimer) clearInterval(elapsedTimer); elapsedTimer = null; }
+
+function resetRun() {
+  S.columns = []; S.plan = null; S.rows = []; S.partialMap = new Map(); S.isPartial = true; S.exportable = null; S.critic = null;
+  S.needAction.clear(); renderActions();
+  $("#btnJson").disabled = true; $("#btnCsv").disabled = true;
+  $("#criticBox").classList.add("hidden"); $("#statsBox").classList.add("hidden");
+  $("#chatsBox").classList.add("hidden"); selHist = null; markHistSel();
+  $("#resInfo").textContent = ""; setBadge(null);
+  resetStages(); setProgress(0, 0, "");
+  logQ = []; logEl.replaceChildren();
+  showError(null);
+  renderTable();
+}
+
+function formatApiError(status, body) {
+  let d = body && body.detail !== undefined ? body.detail : body;
+  let msg;
+  if (Array.isArray(d)) {
+    msg = d.map((x) => {
+      if (x && typeof x === "object") {
+        const loc = Array.isArray(x.loc) ? x.loc.filter((p) => p !== "body").join(".") : "";
+        return (loc ? loc + ": " : "") + (x.msg || JSON.stringify(x));
+      }
+      return String(x);
+    }).join("; ");
+  } else if (typeof d === "string") msg = d;
+  else if (d && typeof d === "object") msg = d.message || JSON.stringify(d);
+  else msg = "";
+  if (status === 422) return "Некорректные данные: " + (msg || "проверьте адрес и запрос.");
+  if (status === 503) return "Сервис недоступен: " + (msg || "нет подключения к ИИ-браузеру или нет подходящих вкладок.");
+  return "Ошибка " + status + (msg ? ": " + msg : "");
+}
+
+async function startJob() {
+  if (S.running) return;
+  const url = $("#url").value.trim();
+  const query = $("#query").value.trim();
+  const maxPages = parseInt($("#maxPages").value, 10);
+  saveForm();
+  if (!safeUrl(url)) { showError("Укажите корректный адрес (http:// или https://)."); return; }
+  if (query.length < 3) { showError("Запрос слишком короткий (минимум 3 символа)."); return; }
+  if (!(maxPages >= 1 && maxPages <= 100)) { showError("Макс. страниц — число от 1 до 100."); return; }
+  const { all, sel } = selectedTabIds();
+  if (all.length && !sel.length) { showError("Выберите хотя бы одну вкладку ИИ."); return; }
+  const body = {
+    url, query, max_pages: maxPages, follow_links: $("#follow").value,
+    tab_ids: (!all.length || sel.length === all.length) ? null : sel,
+  };
+  resetRun();
+  $("#btnStart").disabled = true;
+  let created;
+  try {
+    const r = await fetch("/api/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    let data = null;
+    try { data = await r.json(); } catch { /* not json */ }
+    if (!r.ok) { showError(formatApiError(r.status, data)); $("#btnStart").disabled = false; return; }
+    created = data;
+  } catch (e) {
+    showError("Не удалось связаться с сервером: " + errText(e));
+    $("#btnStart").disabled = false;
+    return;
+  }
+  setRunning(true);
+  $("#runStatus").textContent = "Выполняется";
+  startElapsed();
+  openStream(created.job_id, created.events_url || ("/api/jobs/" + created.job_id + "/events"));
+}
+
+function openStream(jobId, eventsUrl) {
+  const job = { id: jobId, es: null, lastSeq: 0, done: false, lost: false };
+  S.job = job;
+  const es = new EventSource(eventsUrl);
+  job.es = es;
+  for (const type of EVENT_TYPES) {
+    es.addEventListener(type, (ev) => {
+      if (S.job !== job || job.done) return;
+      let env;
+      try { env = JSON.parse(ev.data); } catch { return; }
+      if (!env || typeof env.seq !== "number") return;
+      if (env.seq <= job.lastSeq) return;
+      job.lastSeq = env.seq;
+      try { handleEvent(type, env.data || {}, env); } catch (e) { console.error("event handler", type, e); }
+      if (TERMINAL.has(type)) finishJob(job);
+    });
+  }
+  es.addEventListener("open", () => {
+    if (job.lost) { job.lost = false; addLog("ok", "Соединение с потоком событий восстановлено"); }
+  });
+  es.addEventListener("error", () => {
+    if (S.job !== job || job.done) return;
+    if (es.readyState === EventSource.CLOSED) { syncStatus(job); return; }
+    if (!job.lost) { job.lost = true; addLog("warn", "Соединение с потоком потеряно, переподключение…"); }
+  });
+}
+
+function finishJob(job) {
+  job.done = true;
+  try { job.es.close(); } catch { /* ignore */ }
+  stopElapsed();
+  S.needAction.clear(); renderActions();
+  setRunning(false);
+  loadHealth();
+  loadHistory();
+}
+
+async function syncStatus(job) {
+  try {
+    const r = await fetch("/api/jobs/" + encodeURIComponent(job.id), { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status === 404 ? "задача не найдена (сервер перезапущен?)" : "HTTP " + r.status);
+    const st = await r.json();
+    if (S.job !== job || job.done) return;
+    if (st.state === "completed" && st.result) { handleEvent("job.completed", { result: st.result }, {}); finishJob(job); }
+    else if (st.state === "failed") { handleEvent("job.failed", { error: st.error || { code: "internal", message: "Задача завершилась с ошибкой" }, stage: null }, {}); finishJob(job); }
+    else if (st.state === "cancelled") { handleEvent("job.cancelled", { partial_result: st.result || null }, {}); finishJob(job); }
+    else { addLog("warn", "Поток закрыт, задача ещё выполняется; повторное подключение через 3 с…");
+      setTimeout(() => { if (S.job === job && !job.done) { try { job.es.close(); } catch {} openStreamResume(job); } }, 3000); }
+  } catch (e) {
+    if (S.job !== job || job.done) return;
+    showError("Потеряна связь с задачей: " + errText(e));
+    finishJob(job);
+    $("#runStatus").textContent = "Прервано";
+  }
+}
+function openStreamResume(job) {
+  // re-open a fresh stream for the same job; seq dedupe keeps already-applied events out
+  const last = job.lastSeq;
+  const es = new EventSource("/api/jobs/" + encodeURIComponent(job.id) + "/events");
+  job.es = es;
+  for (const type of EVENT_TYPES) {
+    es.addEventListener(type, (ev) => {
+      if (S.job !== job || job.done) return;
+      let env; try { env = JSON.parse(ev.data); } catch { return; }
+      if (!env || typeof env.seq !== "number" || env.seq <= job.lastSeq) return;
+      job.lastSeq = env.seq;
+      try { handleEvent(type, env.data || {}, env); } catch (e) { console.error(e); }
+      if (TERMINAL.has(type)) finishJob(job);
+    });
+  }
+  es.addEventListener("error", () => { if (S.job === job && !job.done && es.readyState === EventSource.CLOSED) syncStatus(job); });
+  void last;
+}
+
+async function stopJob() {
+  const job = S.job;
+  if (!job || job.done) return;
+  $("#btnStop").disabled = true;
+  try {
+    const r = await fetch("/api/jobs/" + encodeURIComponent(job.id) + "/cancel", { method: "POST" });
+    let d = null; try { d = await r.json(); } catch {}
+    if (!r.ok) { showError(formatApiError(r.status, d)); $("#btnStop").disabled = false; return; }
+    if (d && d.status === "finished") syncStatus(job);
+    else { $("#runStatus").textContent = "Отмена…"; addLog("warn", "Запрошена отмена задачи"); }
+  } catch (e) {
+    showError("Не удалось отправить отмену: " + errText(e));
+    $("#btnStop").disabled = false;
+  }
+}
+
+// ---------- event handlers ----------
+function upsertTab(t) {
+  if (!t || !t.tab_id) return;
+  const old = S.tabs.get(t.tab_id) || {};
+  S.tabs.set(t.tab_id, { ...old, ...t });
+}
+
+function applyResult(res, kind, jobId, badgeLabel) {
+  S.isPartial = false;
+  S.rows = res.rows || [];
+  if (res.columns && res.columns.length) S.columns = res.columns;
+  renderTable();
+  setBadge(kind, badgeLabel);
+  setExportable(jobId || (S.job ? S.job.id : "job"), effectiveColumns(S.rows), S.rows);
+  showCritic({ ...(S.critic || {}), report: res.report || (S.critic && S.critic.report) || "" });
+  showStats(res.stats);
+}
+
+const H = {
+  "job.started"(d) {
+    addLog("stage", "Задача запущена: " + d.url, null, "");
+    if (d.roles) addLog("info", Object.entries(d.roles).map(([r, p]) => (ROLE_RU[r] || r) + ": " + (p.join(", ") || "—")).join(" · "));
+    for (const t of d.tabs || []) upsertTab(t);
+    lastSig = ""; renderHealth();
+  },
+  "stage"(d, env) {
+    if (env.stage) setStage(env.stage, d.status === "finished" ? "done" : "active");
+    addLog("stage", (d.status === "finished" ? "Завершено: " : "Стадия: ") + d.label, env.ts);
+  },
+  "log"(d, env) {
+    const level = ["debug", "info", "warn", "action", "error"].includes(d.level) ? d.level : "info";
+    if (level === "action") {
+      S.needAction.set(d.tab_id || "_", d.message);
+      renderActions();
+      addLog("action", "Требуется действие" + (d.tab_id ? " — " + tabLabel(d.tab_id) : "") + ": " + d.message, env.ts, "attn");
+    } else addLog(level, d.message, env.ts);
+  },
+  "page.fetched"(d, env) {
+    addLog("info", "Страница #" + d.page_id + " загружена: " + (d.title || d.final_url || d.url) +
+      " · " + fmtN(d.chars) + " симв., ссылок " + fmtN(d.links_found) + ", " + fmtMs(d.ms) +
+      (d.http_status ? " · HTTP " + d.http_status : ""), env.ts);
+  },
+  "page.failed"(d, env) { addLog("error", "Страница #" + d.page_id + " не загружена: " + d.url + " — " + d.error, env.ts); },
+  "router.plan"(d, env) {
+    const p = d.plan || {};
+    S.plan = p;
+    if (p.columns && p.columns.length) S.columns = p.columns;
+    addLog("stage", "План: " + (p.task_summary || "") + " · режим " + p.mode + " · колонок " + (p.columns || []).length +
+      " · ссылок " + (p.links || []).length, env.ts);
+    renderTable();
+  },
+  "llm.call"(d, env) {
+    const bits = [(ROLE_RU[d.role] || d.role) + " · " + d.provider, fmtMs(d.ms), fmtN(d.chars_in) + " → " + fmtN(d.chars_out) + " симв."];
+    if (d.repaired) bits.push("исправлен JSON");
+    if (d.fallback) bits.push("резервный провайдер");
+    if (!d.ok) bits.push("ошибка: " + (d.error || "неизвестно"));
+    addLog(d.ok ? "info" : "error", "LLM " + bits.join(" · "), env.ts, "", d.ok ? safeUrl(d.chat_url) : null);
+  },
+  "tab.state"(d) {
+    upsertTab({ tab_id: d.tab_id, provider: d.provider, state: d.state });
+    clearReadyActions();
+    renderHealth();
+  },
+  "worker.done"(d, env) {
+    addLog("info", "Worker: " + d.url + (d.chunks > 1 ? " [часть " + d.chunk + "/" + d.chunks + "]" : "") +
+      " — строк " + fmtN(d.rows_found) + " (" + d.provider + ")" + (d.note ? " · " + d.note : ""), env.ts);
+  },
+  "worker.failed"(d, env) {
+    addLog("error", "Worker не справился: " + d.url + (d.chunks > 1 ? " [часть " + d.chunk + "/" + d.chunks + "]" : "") + " — " + d.error, env.ts);
+  },
+  "rows.partial"(d) {
+    if (!S.isPartial) return;
+    let i = S.partialMap.size;
+    for (const r of d.rows || []) S.partialMap.set(r._id !== undefined ? r._id : "_n" + (i++), r);
+    setBadge("partial");
+    scheduleTable();
+  },
+  "progress"(d, env) {
+    const label = (STAGES.find((s) => s[0] === env.stage) || [])[1] || "";
+    setProgress(d.done, d.total, label);
+  },
+  "verify.done"(d, env) {
+    addLog("info", "Проверка: строк " + fmtN(d.rows) + ", точных дублей " + fmtN(d.exact_duplicates) + ", непроверенных значений " + fmtN(d.flagged_values), env.ts);
+  },
+  "critic.report"(d, env) {
+    addLog("info", "Критик: удалено " + (d.removed || []).length + ", исправлений " + (d.patches || []).length, env.ts);
+    S.critic = d;
+    showCritic(d);
+  },
+  "job.completed"(d, env) {
+    for (const [id] of STAGES) setStage(id, "done");
+    setProgress(1, 1, "");
+    addLog("ok", "Готово", env.ts);
+    applyResult(d.result, "final");
+    $("#runStatus").textContent = "Завершено";
+  },
+  "job.failed"(d, env) {
+    const e = d.error || {};
+    if (d.stage) setStage(d.stage, "failed");
+    addLog("error", "Задача не выполнена [" + (e.code || "error") + "]: " + (e.message || ""), env.ts);
+    showError("Задача не выполнена (" + (e.code || "error") + "): " + (e.message || "") + (d.stage ? " · стадия: " + d.stage : ""));
+    $("#runStatus").textContent = "Ошибка";
+    if (S.isPartial && S.partialMap.size) { renderTable(); }
+  },
+  "job.cancelled"(d, env) {
+    addLog("warn", "Задача отменена", env.ts);
+    $("#runStatus").textContent = "Отменено";
+    if (d.partial_result) applyResult(d.partial_result, "cancelled");
+    else if (S.partialMap.size) { renderTable(); }
+  },
+};
+function handleEvent(type, data, env) { const h = H[type]; if (h) h(data, env); }
+
+// ---------- tabs refresh ----------
+let refreshBusy = false;
+function updateRefreshBtn() {
+  const b = $("#btnTabsRefresh");
+  b.disabled = S.running || refreshBusy;
+  b.textContent = refreshBusy ? "обновляю…" : "Обновить чаты";
+}
+const REFRESH_RU = { busy: "занята, пропущена", captcha: "капча — решите вручную", login: "нужен вход" };
+async function refreshChats() {
+  if (S.running || refreshBusy) return;
+  const { all, sel } = selectedTabIds();
+  if (all.length && !sel.length) { addLog("warn", "Обновление чатов: не выбрано ни одной вкладки"); return; }
+  refreshBusy = true; updateRefreshBtn();
+  const body = { tab_ids: (!all.length || sel.length === all.length) ? null : sel };
+  try {
+    const r = await fetch("/api/tabs/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    let d = null; try { d = await r.json(); } catch { /* not json */ }
+    if (!r.ok) addLog("error", "Обновление чатов: " + formatApiError(r.status, d));
+    else {
+      const results = Array.isArray(d && d.results) ? d.results : [];
+      if (!results.length) addLog("info", "Обновление чатов: нечего обновлять");
+      for (const x of results) {
+        const name = tabLabel(x.tab_id) !== "вкладка " + String(x.tab_id).slice(0, 8) ? tabLabel(x.tab_id) : (x.provider ? providerTitle(x.provider) : tabLabel(x.tab_id));
+        if (x.status === "ok") addLog("ok", name + ": чат обновлён" + (x.model ? " · модель " + x.model : ""));
+        else if (x.status === "error") addLog("error", name + ": ошибка" + (x.error ? " — " + x.error : ""));
+        else addLog("warn", name + ": " + (REFRESH_RU[x.status] || String(x.status)) + (x.error ? " — " + x.error : ""));
+      }
+      if (d && Array.isArray(d.tabs)) { for (const t of d.tabs) upsertTab(t); lastSig = ""; renderHealth(); }
+    }
+  } catch (e) {
+    addLog("error", "Обновление чатов: " + errText(e));
+  } finally {
+    refreshBusy = false; updateRefreshBtn();
+  }
+  loadHealth();
+}
+$("#btnTabsRefresh").addEventListener("click", refreshChats);
+
+// ---------- history ----------
+let selHist = null, histItems = [], histBusy = false;
+const HSTATE_RU = { running: "идёт", completed: "готово", failed: "ошибка", cancelled: "отменено" };
+function fmtLocal(ts) {
+  const d = ts ? new Date(ts) : null;
+  if (!d || isNaN(d)) return "—";
+  return d.toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+function trunc(s, n) { s = String(s ?? ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+function hostPath(u) {
+  try { const x = new URL(u); return x.host + (x.pathname === "/" ? "" : x.pathname); } catch { return String(u ?? ""); }
+}
+function markHistSel() {
+  for (const n of document.querySelectorAll("#histList .hrow")) n.classList.toggle("sel", n.dataset.id === selHist);
+}
+function renderHistory() {
+  const box = $("#histList");
+  box.replaceChildren();
+  $("#histMsg").textContent = histItems.length ? "" : "История пуста.";
+  box.classList.toggle("hidden", !histItems.length);
+  for (const it of histItems) {
+    const row = el("div", { cls: "hrow", title: it.error ? "Ошибка: " + it.error : "" });
+    row.dataset.id = it.job_id;
+    const badge = el("span", { cls: "badge " + it.state, text: HSTATE_RU[it.state] || String(it.state) });
+    if (it.error) badge.title = it.error;
+    const b1 = el("button", { cls: "small", text: "Повторить", title: "Заполнить форму параметрами этой задачи" });
+    const b2 = el("button", { cls: "small danger", text: "Удалить" });
+    b1.type = b2.type = "button";
+    b1.addEventListener("click", (e) => { e.stopPropagation(); repeatHistory(it.job_id); });
+    b2.addEventListener("click", (e) => { e.stopPropagation(); deleteHistory(it); });
+    row.append(
+      el("span", { cls: "muted", text: fmtLocal(it.created_at), title: it.created_at || "" }),
+      el("span", { text: trunc(hostPath(it.url), 40), title: it.url || "" }),
+      el("span", { text: trunc(it.query, 70), title: it.query || "" }),
+      el("span", { cls: "muted", text: fmtN(it.rows) + " стр." }),
+      badge,
+      el("span", { cls: "muted", text: (it.providers || []).join(", "), title: (it.providers || []).join(", ") }),
+      el("span", { cls: "hb" }, b1, b2),
+    );
+    row.addEventListener("click", () => openHistory(it));
+    box.append(row);
+  }
+  markHistSel();
+}
+async function loadHistory() {
+  if (histBusy) return;
+  histBusy = true;
+  try {
+    const r = await fetch("/api/history", { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    histItems = Array.isArray(d) ? d : [];
+    renderHistory();
+  } catch (e) {
+    $("#histMsg").textContent = "История недоступна: " + errText(e);
+    if (!histItems.length) $("#histList").classList.add("hidden");
+  } finally { histBusy = false; }
+}
+async function fetchRecord(id) {
+  const r = await fetch("/api/history/" + encodeURIComponent(id), { cache: "no-store" });
+  let d = null; try { d = await r.json(); } catch { /* not json */ }
+  if (!r.ok) throw new Error(r.status === 404 ? "запись не найдена" : formatApiError(r.status, d));
+  return d;
+}
+async function openHistory(it) {
+  if (S.running) { addLog("warn", "История: дождитесь окончания текущей задачи"); return; }
+  let rec;
+  try { rec = await fetchRecord(it.job_id); }
+  catch (e) { addLog("error", "История: " + errText(e)); $("#histMsg").textContent = "Не удалось открыть запись: " + errText(e); return; }
+  selHist = it.job_id; markHistSel();
+  S.columns = []; S.plan = null; S.rows = []; S.partialMap = new Map(); S.isPartial = false; S.exportable = null; S.critic = null;
+  $("#btnJson").disabled = true; $("#btnCsv").disabled = true;
+  $("#criticBox").classList.add("hidden"); $("#statsBox").classList.add("hidden");
+  showError(null);
+  const label = "из истории · " + fmtLocal(rec.created_at || it.created_at);
+  if (rec.result) applyResult(rec.result, "history", rec.job_id, label);
+  else {
+    renderTable();
+    setBadge("history", label);
+    $("#resInfo").textContent = rec.error ? "Результата нет. Ошибка: " + rec.error : "Результата нет (" + (HSTATE_RU[rec.state] || rec.state) + ")";
+  }
+  renderChats(rec.chats_list);
+  $("#tbl").scrollIntoView({ block: "nearest" });
+}
+function renderChats(list) {
+  const box = $("#chatsBox"), body = $("#chatsList");
+  body.replaceChildren();
+  if (!Array.isArray(list) || !list.length) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  for (const c of list) {
+    const b = el("button", { cls: "small", text: "Открыть чат" });
+    b.type = "button";
+    const u = safeUrl(c.url);
+    if (!u) b.disabled = true; else b.addEventListener("click", () => openChat(u, b));
+    body.append(el("div", { cls: "chat-row" },
+      el("span", { text: (ROLE_RU[c.role] || c.role || "?") + (c.stage ? " · " + c.stage : "") + " · " + (providerTitle(c.provider) || "?") }),
+      el("span", { cls: "muted", text: fmtLocal(c.ts), title: c.url || "" }), b));
+  }
+}
+async function repeatHistory(id) {
+  if (S.running) { addLog("warn", "История: форма заблокирована, пока идёт задача"); return; }
+  try {
+    const rec = await fetchRecord(id);
+    const q = rec.request || {};
+    $("#url").value = typeof q.url === "string" ? q.url : (rec.url || "");
+    $("#query").value = typeof q.query === "string" ? q.query : (rec.query || "");
+    if (q.max_pages) $("#maxPages").value = q.max_pages;
+    if (["auto", "yes", "no"].includes(q.follow_links)) $("#follow").value = q.follow_links;
+    saveForm();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    addLog("info", "Форма заполнена из истории");
+  } catch (e) { addLog("error", "История: " + errText(e)); $("#histMsg").textContent = "Не удалось загрузить запись: " + errText(e); }
+}
+async function deleteHistory(it) {
+  if (!confirm("Удалить запись истории?\n" + trunc(it.query, 80))) return;
+  try {
+    const r = await fetch("/api/history/" + encodeURIComponent(it.job_id), { method: "DELETE" });
+    if (!r.ok && r.status !== 404) { let d = null; try { d = await r.json(); } catch {} throw new Error(formatApiError(r.status, d)); }
+    if (selHist === it.job_id) { selHist = null; $("#chatsBox").classList.add("hidden"); }
+  } catch (e) { addLog("error", "История: не удалось удалить — " + errText(e)); $("#histMsg").textContent = "Не удалось удалить: " + errText(e); }
+  loadHistory();
+}
+$("#btnHistReload").addEventListener("click", loadHistory);
+$("#btnHistToggle").addEventListener("click", () => {
+  const b = $("#histBody"); const hide = !b.classList.contains("hidden");
+  b.classList.toggle("hidden", hide);
+  $("#btnHistToggle").textContent = hide ? "Развернуть" : "Свернуть";
+});
+
+// ---------- wiring ----------
+$("#btnStart").addEventListener("click", startJob);
+$("#btnStop").addEventListener("click", stopJob);
+$("#btnRefresh").addEventListener("click", () => loadHealth());
+$("#query").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); startJob(); }
+});
+for (const id of ["#url", "#query", "#maxPages", "#follow"]) {
+  $(id).addEventListener("input", saveForm);
+  $(id).addEventListener("change", saveForm);
+}
+
+loadForm();
+buildStages();
+renderTable();
+loadHealth();
+loadHistory();
+setInterval(() => { if (!S.running && !document.hidden) loadHealth(); }, 10000);
+</script>
+</body>
+</html>

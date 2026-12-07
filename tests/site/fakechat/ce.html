@@ -1,0 +1,12 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>FakeChat (contenteditable)</title>
+<style>#stop, #captcha { display: none; } .msg { white-space: pre-wrap; border: 1px solid #ccc; margin: 4px; }
+#chat-input { min-height: 40px; border: 1px solid #888; white-space: pre-wrap; }</style>
+</head><body>
+<div id="chat-count" hidden>0</div>
+<div id="captcha">Verify you are human</div>
+<div id="log"></div>
+<div id="chat-input" contenteditable="true" role="textbox"></div>
+<button id="send">Send</button><button id="stop">Stop</button>
+<script src="chat.js"></script>
+</body></html>

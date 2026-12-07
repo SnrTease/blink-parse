@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Каталог — Тестовый магазин</title>
+  <style>.hidden-promo { display: none; }</style>
+</head>
+<body>
+  <div id="cookie-banner" class="cookie-consent">Мы используем cookies для улучшения сайта. <button>Принять</button></div>
+  <header>
+    <nav>
+      <a href="/">Главная</a>
+      <a href="/about.html">О нас</a>
+      <a href="https://external.example.com/partner">Партнёр</a>
+      <a href="mailto:shop@example.com">Почта</a>
+      <a href="/files/price.pdf">Прайс PDF</a>
+      <a href="/catalog.html#top">Наверх</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Каталог товаров</h1>
+    <p class="hidden-promo">СКРЫТАЯ ПРОМО-СТРОКА</p>
+    <ul id="list">
+      <li><a href="/item/1.html">Товар 1</a> — 1 299 ₽</li>
+      <li><a href="/item/2.html">Товар 2</a> — 2 500 ₽</li>
+      <li><a href="item/3.html">Товар 3</a> — 3 100 ₽</li>
+    </ul>
+    <p>Все товары сертифицированы. Доставка по всей стране в течение трёх дней. Оплата картой или наличными
+      при получении. Гарантия на всю продукцию — один год с момента покупки. Возврат в течение 14 дней.
+      Подробности уточняйте у менеджера магазина по телефону или в чате на сайте.</p>
+  </main>
+  <footer>© 2026 Тестовый магазин. <a href="/privacy.html">Политика</a></footer>
+  <script>
+    // part of the catalogue is rendered by JS after load (checks that the scraper renders JS)
+    setTimeout(() => {
+      const list = document.getElementById('list');
+      for (const [n, price] of [[4, '4 400'], [5, '499'], [6, '1 299']]) {
+        const li = document.createElement('li');
+        li.innerHTML = `<a href="/item/${n}.html">Товар ${n}</a> — ${price} ₽`;
+        list.appendChild(li);
+      }
+    }, 300);
+  </script>
+</body>
+</html>
