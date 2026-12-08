@@ -26,7 +26,7 @@
 ноль зависимостей, отдельный процесс, нет конфликта потоков. `pywebview` отклонён: требует главный поток
 и `pythonnet`, из-за чего uvicorn и Playwright пришлось бы уносить в фоновый поток со своим loop.
 
-**Единая точка входа — `blinkparse.bat`** (= `python -m app [--mode app|web|none] [--port N] [--desktop N] [--no-ai-browser]`):
+**Единая точка входа — `blinkparse.bat`** (= `python -m app [--mode app|web|none] [--port N] [--desktop N] [--no-ai-browser] [--keep-ai-browser]`):
 0. `ai_browser.ensure(desktop=2)`: ИИ-браузер не запущен → запуск на виртуальном столе 2 и возврат на исходный (§2);
    запущен, но у какого-то чата нет вкладки (`/json/list` + `plan_tabs`) **или его окно не на столе 2** → `--arrange` на
    столе 2: недостающие окна открываются, «чужие по столу» переоткрываются там (новое окно с тем же URL, затем старое
@@ -36,7 +36,13 @@
 1. свободный порт (8000 или случайный) → `uvicorn.Server(Config(loop="none")).serve()` через `asyncio.run`;
 2. после старта — окно `--app=http://127.0.0.1:PORT --user-data-dir=<ui-KIND> --window-size=1200,820 --no-first-run --no-default-browser-check --disable-sync`
    (свой профиль на каждый браузер, не общий с вашим обычным);
-3. процесс окна завершился → `server.should_exit = True`; если процесс вернулся мгновенно — работаем до Ctrl+C.
+3. процесс окна завершился → `server.should_exit = True`; если процесс вернулся мгновенно — работаем до Ctrl+C;
+4. сервер остановлен (окно закрыто или Ctrl+C) → `ai_browser.shutdown(desktop)`, если не `--no-ai-browser`,
+   не `--keep-ai-browser` и `AI_BROWSER_ON_EXIT=close` (по умолчанию): CDP `Browser.close` (штатное закрытие —
+   cookies и storage профиля сохраняются; ждём до 10 с, пока порт 9222 не освободится), затем стол N удаляется
+   (переход на него, Win+Ctrl+F4, возврат на исходный), **только если на нём не осталось других окон**
+   (`EnumWindows` + `GetWindowDesktopId`); иначе в консоль пишется, какие окна мешают, и стол остаётся.
+   Вручную: `python -m app.ai_browser --close [--desktop N]`.
 
 Windows: Playwright требует `ProactorEventLoop`; `uvicorn --reload/--workers` переключает на Selector → падение.
 Поэтому никакого `--reload`, один процесс, один loop.
@@ -45,7 +51,7 @@ Windows: Playwright требует `ProactorEventLoop`; `uvicorn --reload/--work
 
 ## 2. ИИ-браузер (C): подготовка и безопасность
 
-Запускается из `blinkparse.bat` (шаг 0 в §1). Вручную: `python -m app.ai_browser [--desktop N] [--stay] [--arrange] [--providers a,b]`:
+Запускается из `blinkparse.bat` (шаг 0 в §1). Вручную: `python -m app.ai_browser [--desktop N] [--stay] [--arrange] [--close] [--providers a,b]`:
 1. переключается на виртуальный рабочий стол Windows №2 (по умолчанию; создаёт его через Win+Ctrl+D, если нет;
    текущий стол читается из реестра `Explorer\VirtualDesktops`, переключение — Win+Ctrl+←/→);
 2. запускает Chrome (или Edge):
@@ -89,7 +95,9 @@ BlinkParse/
 │  ├─ postprocess.py          приведение типов, дедуп, grounding, применение Critic, сортировка, limit
 │  ├─ pipeline.py             оркестрация job, Semaphore'ы, конвейер fetch→extract, отмена
 │  ├─ jobs.py                 JobManager, буфер событий, SSE с replay по Last-Event-ID
-│  └─ history.py              история задач на диске (index.json + запись на задачу)
+│  ├─ history.py              история задач на диске (index.json + запись на задачу)
+│  ├─ presets.py              категории результата: встроенные (presets.json) + свои (presets.user.json)
+│  └─ release.py              выпуск версии: python -m app.release minor|patch|major [--dry-run]
 ├─ static/index.html          весь UI одним файлом (vanilla HTML/CSS/JS)
 ├─ chat_providers.json        правила работы с веб-чатами (селекторы, действия, таймауты)
 ├─ tests/                     pytest: фикстурный сайт, FakeWebChat, e2e

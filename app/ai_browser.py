@@ -42,7 +42,7 @@ BLANK_PREFIXES = ("about:blank", "chrome://newtab", "chrome://new-tab-page", "ed
 class VirtualDesktops:
     """Minimal switcher: reads desktop list from the registry, switches with Win+Ctrl hotkeys."""
 
-    VK_LWIN, VK_CONTROL, VK_LEFT, VK_RIGHT, VK_D = 0x5B, 0x11, 0x25, 0x27, 0x44
+    VK_LWIN, VK_CONTROL, VK_LEFT, VK_RIGHT, VK_D, VK_F4 = 0x5B, 0x11, 0x25, 0x27, 0x44, 0x73
     KEYUP, EXTENDED = 0x0002, 0x0001
 
     def __init__(self) -> None:
@@ -92,6 +92,85 @@ class VirtualDesktops:
         except OSError:
             return []
         return [ids[i:i + 16] for i in range(0, len(ids), 16)]
+
+    @staticmethod
+    def windows_on(desktop_id: bytes, skip_pids: set[int] | None = None) -> list[str]:
+        """Titles of the user's ordinary windows (visible, titled, not tool windows) on that virtual desktop."""
+        found = VirtualDesktops._enum_windows()
+        return [t for t, d, pid in found if d == desktop_id and pid not in (skip_pids or set())]
+
+    @staticmethod
+    def _enum_windows() -> list[tuple[str, bytes, int]]:
+        """(title, desktop GUID bytes, pid) of visible titled top-level non-tool windows."""
+        import ctypes
+        from ctypes import wintypes
+        out: list[tuple[str, bytes, int]] = []
+        user32 = ctypes.windll.user32
+        GWL_EXSTYLE, WS_EX_TOOLWINDOW = -20, 0x80
+        titles: list[tuple[int, str, int]] = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def each(hwnd, _):
+            if user32.IsWindowVisible(hwnd) and not (user32.GetWindowLongW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW):
+                buf = ctypes.create_unicode_buffer(512)
+                user32.GetWindowTextW(hwnd, buf, 512)
+                if buf.value.strip():
+                    pid = wintypes.DWORD()
+                    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                    titles.append((hwnd, buf.value, pid.value))
+            return True
+
+        user32.EnumWindows(each, 0)
+        ids = VirtualDesktops._desktop_of([h for h, _, _ in titles])
+        for (h, t, pid), d in zip(titles, ids):
+            if d is not None:
+                out.append((t, d, pid))
+        return out
+
+    @staticmethod
+    def _desktop_of(hwnds: list[int]) -> list[bytes | None]:
+        """IVirtualDesktopManager::GetWindowDesktopId for each window (None: no desktop, e.g. system windows)."""
+        import ctypes
+        import uuid
+        from ctypes import wintypes
+
+        class GUID(ctypes.Structure):
+            _fields_ = [("d1", ctypes.c_ulong), ("d2", ctypes.c_ushort), ("d3", ctypes.c_ushort),
+                        ("d4", ctypes.c_ubyte * 8)]
+
+        def guid(s: str) -> GUID:
+            return GUID.from_buffer_copy(uuid.UUID(s).bytes_le)
+
+        ole32 = ctypes.windll.ole32
+        ole32.CoInitialize(None)
+        mgr = ctypes.c_void_p()
+        clsid, iid = guid("aa509086-5ca9-4c25-8f95-589d3c07b48a"), guid("a5cd92ff-29be-454c-8d04-d82879fb3f1b")
+        if ole32.CoCreateInstance(ctypes.byref(clsid), None, 0x1 | 0x4, ctypes.byref(iid), ctypes.byref(mgr)) != 0:
+            return [None] * len(hwnds)
+        vtbl = ctypes.cast(mgr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+        get_id = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, wintypes.HWND, ctypes.POINTER(GUID))(vtbl[4])
+        release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtbl[2])
+        out: list[bytes | None] = []
+        try:
+            for h in hwnds:
+                g = GUID()
+                ok = get_id(mgr, h, ctypes.byref(g)) == 0 and any(bytes(g))
+                out.append(bytes(g) if ok else None)
+        finally:
+            release(mgr)
+        return out
+
+    def remove(self, target: int) -> bool:
+        """Close virtual desktop `target` (0-based, never the first): switch there, Win+Ctrl+F4, come back.
+        Windows still on it would move to the neighbour desktop — the caller checks it is empty first."""
+        count, cur = self.state()
+        if target <= 0 or target >= count:
+            return False
+        self.go_to(target)
+        self._combo(self.VK_F4)
+        # Windows lands on the left neighbour; go back to where the user was (its index shifts if it was to the right)
+        self.go_to(min(cur - 1 if cur > target else cur, count - 2))
+        return True
 
     @staticmethod
     def windows_by_title(parts: list[str]) -> dict[str, bytes]:
@@ -424,13 +503,60 @@ def ensure(desktop: int = 2, log=print) -> bool:
         return False
 
 
+async def _close_browser(cdp_url: str) -> None:
+    async with async_playwright() as pw:
+        browser = await pw.chromium.connect_over_cdp(cdp_url, timeout=5000)
+        cdp = await browser.new_browser_cdp_session()
+        try:
+            await cdp.send("Browser.close")          # graceful: Chrome saves cookies / storage of the profile
+        except Exception:  # noqa: BLE001 - the connection drops while the browser quits
+            pass
+
+
+def shutdown(desktop: int = 2, log=print) -> None:
+    """On app exit: close the AI browser (all chat windows) and remove its virtual desktop if nothing else is
+    left on it."""
+    settings = get_settings()
+    if cdp_alive(settings.cdp_url):
+        log("Закрываю ИИ-браузер…")
+        try:
+            asyncio.run(_close_browser(settings.cdp_url))
+        except Exception as e:  # noqa: BLE001
+            log(f"ИИ-браузер не закрылся: {str(e).splitlines()[0][:150] if str(e) else e!r}")
+        deadline = time.time() + 10
+        while cdp_alive(settings.cdp_url) and time.time() < deadline:
+            time.sleep(0.3)
+        time.sleep(0.8)                              # windows disappear a moment after the process exits
+    if desktop <= 1 or sys.platform != "win32":
+        return
+    try:
+        vd = VirtualDesktops()
+        ids = vd.desktop_ids()
+        if len(ids) < desktop:
+            return
+        left = vd.windows_on(ids[desktop - 1])
+        if left:
+            shown = ", ".join(f"«{t[:40]}»" for t in left[:3]) + (" …" if len(left) > 3 else "")
+            log(f"Рабочий стол {desktop} не удаляю: на нём есть другие окна ({shown}).")
+            return
+        if vd.remove(desktop - 1):
+            log(f"Рабочий стол {desktop} удалён.")
+    except Exception as e:  # noqa: BLE001
+        log(f"Не удалось удалить рабочий стол {desktop}: {e}")
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="ai_browser", description="BlinkParse AI browser: chat windows over CDP")
     ap.add_argument("--desktop", type=int, default=2, help="virtual desktop number (1-based); 0 = current")
     ap.add_argument("--stay", action="store_true", help="stay on that desktop afterwards")
     ap.add_argument("--arrange", action="store_true", help="only re-arrange an already running AI browser")
     ap.add_argument("--providers", default="", help="comma list, default: all from chat_providers.json")
-    sys.exit(asyncio.run(_main(ap.parse_args(argv))))
+    ap.add_argument("--close", action="store_true", help="close the AI browser and remove its desktop")
+    args = ap.parse_args(argv)
+    if args.close:
+        shutdown(args.desktop)
+        sys.exit(0)
+    sys.exit(asyncio.run(_main(args)))
 
 
 if __name__ == "__main__":

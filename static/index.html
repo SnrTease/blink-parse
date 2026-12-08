@@ -572,7 +572,7 @@ function renderWarnings() {
   if (!(h.cdp && h.cdp.connected)) {
     const n = el("div", { cls: "note err" });
     n.append("Нет соединения с ИИ-браузером. Запустите ", el("code", { text: "blinkparse.bat" }),
-      ", войдите в чаты и нажмите «Обновить».");
+      " (или «Запустить ИИ-браузер» в панели «Аккаунты»), затем нажмите «Проверить чаты».");
     box.append(n);
   }
   if (h.scraper_ready === false) box.append(el("div", { cls: "note warn", text: "Браузер-скрейпер ещё не запущен на сервере." }));

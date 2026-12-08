@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     writer_providers: str = "deepseek,kimi,gemini"
     presets_file: str = "presets.json"
     presets_user_file: str = ""                        # "" -> %LOCALAPPDATA%/BlinkParse/presets.user.json
+    ai_browser_on_exit: Literal["close", "keep"] = "close"   # app window closed: close the AI browser + desktop
     writer_page_chars: int = 6000                      # start-page text given to the Writer next to the rows
 
     max_pages: int = 20

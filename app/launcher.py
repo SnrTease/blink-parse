@@ -116,6 +116,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--desktop", type=int, default=2,
                     help="virtual desktop for the AI browser windows (1-based); 0 = current")
     ap.add_argument("--no-ai-browser", action="store_true", help="do not start the AI browser")
+    ap.add_argument("--keep-ai-browser", action="store_true",
+                    help="leave the AI browser and its desktop open on exit (default: AI_BROWSER_ON_EXIT)")
     args = ap.parse_args(argv)
     if not args.no_ai_browser:
         from .ai_browser import ensure
@@ -127,3 +129,11 @@ def main(argv: list[str] | None = None) -> None:
         asyncio.run(serve(port, args.mode))
     except KeyboardInterrupt:
         pass
+    finally:
+        from .config import get_settings
+        if not args.no_ai_browser and not args.keep_ai_browser and get_settings().ai_browser_on_exit == "close":
+            from .ai_browser import shutdown
+            try:
+                shutdown(args.desktop)
+            except KeyboardInterrupt:
+                pass
