@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
@@ -117,6 +118,37 @@ BLOCKED_JS = r"""
   if (q(a.captcha).some(vis)) return 'captcha';
   if (q(a.login).some(vis)) return 'login';
   return null;
+}
+"""
+
+ACCOUNT_JS = r"""
+(a) => {
+  const vis = (el) => !!el && (el.offsetParent !== null || el.getClientRects().length > 0);
+  const q = (sels) => { if (!sels || !sels.length) return []; try { return Array.from(document.querySelectorAll(sels.join(','))) } catch (e) { return [] } };
+  if (q(a.captcha).some(vis)) return 'captcha';
+  if (q(a.login).some(vis)) return 'login';
+  if (q(a.guest).some(vis)) return 'guest';
+  if (a.guestText) {
+    let re = null; try { re = new RegExp(a.guestText, 'i') } catch (e) {}
+    if (re && q(['button', 'a', '[role=button]']).some(el => vis(el) && re.test((el.innerText || '').trim()))) return 'guest';
+  }
+  return 'ok';
+}
+"""
+
+GUEST_CLICK_JS = r"""
+(a) => {
+  const vis = (el) => !!el && (el.offsetParent !== null || el.getClientRects().length > 0);
+  let els = [];
+  try { if (a.guest.length) els = Array.from(document.querySelectorAll(a.guest.join(','))) } catch (e) {}
+  if (a.guestText) {
+    let re = null; try { re = new RegExp(a.guestText, 'i') } catch (e) {}
+    if (re) els = els.concat(Array.from(document.querySelectorAll('button,a,[role=button]'))
+                                .filter(el => re.test((el.innerText || '').trim())));
+  }
+  const el = els.find(vis);
+  if (el) { el.click(); return true }
+  return false;
 }
 """
 
@@ -280,6 +312,8 @@ class CdpHub:
         self._by_page: dict[int, TabSlot] = {}
         self._titles: dict[str, str] = {}
         self._viewing: set[int] = set()
+        self._logins: dict[str, asyncio.Task] = {}  # provider id -> watcher of its open sign-in window
+        self._login_pages: dict[str, Page] = {}
         self._cond = asyncio.Condition()
         self._connect_lock = asyncio.Lock()
         self._scan_lock = asyncio.Lock()
@@ -304,7 +338,7 @@ class CdpHub:
             except Exception as e:  # noqa: BLE001
                 first = (str(e).strip().splitlines() or [type(e).__name__])[0]
                 self.error = (f"Нет CDP-подключения к {self.cdp_url}: {first[:200]}. "
-                              f"Запустите start_ai_browser.bat (браузер с --remote-debugging-port).")
+                              f"Запустите blinkparse.bat заново или нажмите «Запустить ИИ-браузер» в панели «Аккаунты».")
                 return False
 
     def status(self) -> CdpStatus:
@@ -352,8 +386,8 @@ class CdpHub:
                 if id(page) in self._by_page or id(page) in self._viewing:
                     continue
                 prov = self._provider_for(page.url)
-                if prov is None:
-                    continue
+                if prov is None or self.login_open(prov.id):
+                    continue                    # sign-in in progress: its popups must not become chat tabs
                 try:
                     marked = await page.evaluate("() => window.name") == VIEW_MARK
                 except Exception:  # noqa: BLE001
@@ -709,6 +743,11 @@ class CdpHub:
         prov = self._provider_for(url)
         if prov is None:
             raise ChatError("ссылка не относится к известным ИИ-чатам")
+        await self._new_window(url, prov.timeouts.new_chat_ms)
+        return {"provider": prov.id, "url": url}
+
+    async def _new_window(self, url: str, timeout_ms: int) -> Page:
+        """New window of the AI browser (CDP Target.createTarget), reserved (never pooled), in front."""
         if not await self.connect():
             raise ChatError(self.error or "нет CDP-подключения")
         assert self.browser
@@ -722,7 +761,11 @@ class CdpHub:
         if page is None:
             raise ChatError("новое окно не появилось")
         self._viewing.add(id(page))
-        await page.goto(url, wait_until="domcontentloaded", timeout=prov.timeouts.new_chat_ms)
+        try:
+            await page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+        except Exception as e:  # noqa: BLE001
+            if "net::" not in str(e):
+                raise
         try:
             await page.evaluate("(m) => { window.name = m; }", VIEW_MARK)
         except Exception:  # noqa: BLE001
@@ -731,7 +774,160 @@ class CdpHub:
             await page.bring_to_front()
         except Exception:
             pass
-        return {"provider": prov.id, "url": url}
+        return page
+
+    # ------------------------------------------------------------ accounts
+    def login_open(self, provider_id: str) -> bool:
+        t = self._logins.get(provider_id)
+        return t is not None and not t.done()
+
+    def _provider(self, provider_id: str) -> ProviderConfig:
+        p = self.providers.get(provider_id)
+        if p is None:
+            raise ChatError(f"неизвестный чат: {provider_id}")
+        return p
+
+    async def _account_state(self, page: Page, cfg: ProviderConfig) -> str:
+        """ok | guest (works, nobody signed in) | login (sign-in page) | captcha | unknown."""
+        if page.is_closed():
+            return "unknown"
+        url = page.url.lower()
+        if any(f.lower() in url for f in cfg.blocked.url_contains) or not cfg.matches_host(urlparse(url).hostname):
+            return "login"
+        try:
+            return await page.evaluate(ACCOUNT_JS, {"captcha": cfg.blocked.captcha, "login": cfg.blocked.login,
+                                                    "guest": cfg.account.guest, "guestText": cfg.account.guest_text})
+        except Exception:  # noqa: BLE001
+            return "unknown"
+
+    async def accounts(self) -> list[dict]:
+        """Sign-in state of every chat, read from its pooled tab (all tabs share the profile's cookies)."""
+        await self.scan()
+        out = []
+        for p in self.providers.values():
+            slots = [s for s in self._slots.values() if s.provider.id == p.id and not s.gone]
+            status = await self._account_state(slots[0].page, p) if slots else "no_tab"
+            out.append({"provider": p.id, "title": p.title, "status": status, "tabs": len(slots),
+                        "login_open": self.login_open(p.id), "note": p.account.note})
+        return out
+
+    async def login(self, provider_id: str, fresh: bool = False, timeout_s: float = 900) -> dict:
+        """Open the chat's sign-in page in its own window in front; the user signs in there by hand. A watcher
+        closes the window once the chat is signed in and reloads the chat's working tabs.
+        fresh: sign out first (switch account)."""
+        p = self._provider(provider_id)
+        if self.login_open(p.id):
+            page = self._login_pages.get(p.id)
+            if page is not None and not page.is_closed():
+                try:
+                    await page.bring_to_front()
+                except Exception:
+                    pass
+            return {"provider": p.id, "status": "already_open"}
+        if fresh:
+            await self.logout(p.id)
+        url = p.account.login_url or p.start_url or f"https://{p.hosts[0]}/"
+        page = await self._new_window(url, p.timeouts.new_chat_ms)
+        if not p.account.login_url:
+            # guest page: open its sign-in form (the user types the credentials, never BlinkParse)
+            try:
+                await page.wait_for_timeout(1500)
+                await page.evaluate(GUEST_CLICK_JS, {"guest": p.account.guest, "guestText": p.account.guest_text})
+            except Exception:  # noqa: BLE001
+                pass
+        self._login_pages[p.id] = page
+        self._logins[p.id] = asyncio.create_task(self._watch_login(p, page, timeout_s))
+        return {"provider": p.id, "status": "opened", "url": url}
+
+    async def _watch_login(self, p: ProviderConfig, page: Page, timeout_s: float) -> str:
+        """Close the sign-in window once the chat is signed in (seen signed-out before, then 'ok' with the input
+        box twice in a row), then reload the chat's working tabs. Closed by the user -> reload too."""
+        result = "timeout"
+        seen_out = False
+        ok_streak = 0
+        deadline = time.monotonic() + timeout_s
+        try:
+            while time.monotonic() < deadline:
+                if page.is_closed():
+                    result = "closed"
+                    break
+                st = await self._account_state(page, p)
+                if st in ("guest", "login", "captcha"):
+                    seen_out, ok_streak = True, 0
+                elif st == "ok" and await self._find_visible(page, p.input.selectors, 500, 250) is not None:
+                    ok_streak += 1
+                    if seen_out and ok_streak >= 2:
+                        result = "ok"
+                        await asyncio.sleep(1.0)          # let the site store its tokens
+                        try:
+                            await page.close()
+                        except Exception:
+                            pass
+                        break
+                await asyncio.sleep(2.0)
+            if result != "timeout":
+                await self._reload_provider(p)
+            return result
+        except Exception:  # noqa: BLE001
+            return "error"
+        finally:
+            self._login_pages.pop(p.id, None)
+
+    async def _reload_provider(self, p: ProviderConfig) -> None:
+        """Re-open the chat's start page (or reload) in its free working tabs (after sign-in / sign-out)."""
+        for s in list(self._slots.values()):
+            if s.provider.id != p.id or s.gone or s.lock.locked() or s.page.is_closed():
+                continue
+            async with s.lock:
+                try:
+                    if p.start_url:
+                        await self._goto(s.page, p.start_url, p.timeouts.new_chat_ms, None, p.title)
+                    else:
+                        await s.page.reload(wait_until="domcontentloaded", timeout=p.timeouts.new_chat_ms)
+                except Exception:  # noqa: BLE001
+                    pass
+                s.setup_at, s.model, s.cooldown_until = -1.0, None, 0.0
+                if s.state in ("blocked", "cooldown"):
+                    self._set_state(s, "ready")
+        async with self._cond:
+            self._cond.notify_all()
+
+    async def logout(self, provider_id: str) -> dict:
+        """Sign out by clearing the chat's cookies and site storage in the AI browser profile."""
+        p = self._provider(provider_id)
+        if not await self.connect():
+            raise ChatError(self.error or "нет CDP-подключения")
+        assert self.browser
+        await self.scan()
+        if any(s.provider.id == p.id and s.lock.locked() for s in self._slots.values()):
+            raise ChatError(f"{p.title}: вкладка занята задачей — дождитесь её конца")
+        domains = [d.lower().lstrip(".") for d in (p.account.domains or p.hosts)]
+        rx = re.compile(r"(^|\.)(" + "|".join(re.escape(d) for d in domains) + r")$")
+        for ctx in self.browser.contexts:
+            await ctx.clear_cookies(domain=rx)
+        origins = {f"https://{h}" for h in p.hosts}
+        for d in domains:
+            origins |= {f"https://{d}", f"https://www.{d}"}
+        for s in self._slots.values():
+            if s.provider.id == p.id and not s.page.is_closed():
+                u = urlparse(s.page.url)
+                origins.add(f"{u.scheme}://{u.netloc}")
+                try:            # open pages keep their storage area cached: clear it in the page too
+                    await s.page.evaluate("() => { try { localStorage.clear(); sessionStorage.clear() } catch (e) {} }")
+                except Exception:  # noqa: BLE001
+                    pass
+        bcdp = await self.browser.new_browser_cdp_session()
+        try:
+            for o in sorted(origins):
+                try:
+                    await bcdp.send("Storage.clearDataForOrigin", {
+                        "origin": o, "storageTypes": "local_storage,indexeddb,service_workers,cache_storage"})
+                except Exception:  # noqa: BLE001
+                    pass
+        finally:
+            await bcdp.detach()
+        await self._reload_provider(p)
+        return {"provider": p.id, "status": "signed_out", "domains": domains}
 
     async def _page_for_target(self, target_id: str, timeout_s: float = 5.0) -> Page | None:
         """Playwright Page of a CDP target created outside Playwright (new window)."""

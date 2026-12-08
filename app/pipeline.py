@@ -7,19 +7,26 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from .agents import CallCtx, LLMFailure, run_critic, run_router, run_worker
+from .agents import CallCtx, LLMFailure, run_critic, run_router, run_worker, run_writer
 from .browser import FetchError, PageData, Scraper, filter_links
 from .config import Settings
 from .history import HistoryStore
 from .jobs import Job
 from .markdown import chunk_text
+from .presets import PresetStore
 from .postprocess import (PageIndex, apply_critic, assign_ids, dedupe_exact, ground_rows, normalize_rows,
                           public_row, sort_rows)
-from .schemas import (ROLES, ChatTab, Column, CriticOutput, ErrorInfo, JobResult, ResolvedPlan, Role, Stage,
-                      Stats)
+from .schemas import (ROLES, ChatTab, Column, CriticOutput, ErrorInfo, JobResult, Preset, ResolvedPlan, Role,
+                      Stage, Stats)
 from .web_llm import CdpHub
 
 log = logging.getLogger("blinkparse")
+
+# Router hint for text categories that don't define their own (e.g. the user's categories)
+TEXT_ROUTER_HINT = ("The table is raw material for a text written afterwards from it (see the user's request). "
+                    "Make ONE row per subject of the text (usually one row for the whole page unless the request is "
+                    "about several items). Include a title, a derived 2–3 sentence summary, derived key points, the "
+                    "concrete facts the text needs (numbers, prices, dates, conditions, names) and the source URL.")
 
 STAGE_LABELS: dict[Stage, str] = {
     "fetch": "Загрузка стартовой страницы",
@@ -29,6 +36,7 @@ STAGE_LABELS: dict[Stage, str] = {
     "verify": "Проверка: типы, дубли, grounding",
     "critic": "Critic: чистка, фильтры, сортировка",
     "finalize": "Сборка результата",
+    "write": "Writer: текст по пресету",
 }
 
 
@@ -44,6 +52,7 @@ class Services:
     scraper: Scraper
     hub: CdpHub
     history: HistoryStore | None = None
+    presets: PresetStore | None = None
 
 
 def resolve_roles(settings: Settings, usable: set[str]) -> tuple[dict[Role, list[str]], list[str]]:
@@ -84,6 +93,7 @@ class Runner:
         self._pages_total = 0
         self._pages_done = 0
         self._tab_ids: set[str] = set()
+        self.preset: Preset | None = svc.presets.get(self.req.preset) if svc.presets else None
 
     # ---------------------------------------------------------- events
     def emit(self, type_: str, stage: Stage | None, data: dict[str, Any]) -> None:
@@ -118,6 +128,7 @@ class Runner:
             self.emit("job.started", None, {
                 "url": str(self.req.url), "query": self.req.query, "max_pages": max_pages,
                 "follow_links": self.req.follow_links, "roles": roles,
+                "preset": self.preset.id if self.preset else "table",
                 "tabs": [t.model_dump() for t in tabs],
             })
             for n in notes:
@@ -145,7 +156,9 @@ class Runner:
             try:
                 self.plan = await run_router(ctx, query=self.req.query, url=start.final_url or url,
                                              title=start.title, markdown=start.markdown(False), links=links,
-                                             max_pages=max_pages, follow_links=self.req.follow_links)
+                                             max_pages=max_pages, follow_links=self.req.follow_links,
+                                             output_hint=(self._text_preset.router_hint or TEXT_ROUTER_HINT)
+                                             if self._text_preset else (self.preset.router_hint if self.preset else ""))
             except LLMFailure as e:
                 raise PipelineError(e.code, f"Router: {e.message}", "route") from e
             self.emit("router.plan", "route", {"plan": self.plan.model_dump()})
@@ -179,6 +192,10 @@ class Runner:
             self.stage("finalize", "started")
             result = self._finalize(ops)
             self.stage("finalize", "finished")
+
+            # ---- write (text presets)
+            if self._text_preset:
+                await self._write(ctx, result, start)
             self.job.result = result
             self.emit("job.completed", None, {"result": result.model_dump()})
         except asyncio.CancelledError:
@@ -202,6 +219,28 @@ class Runner:
                     await ctx_browser.close()
                 except Exception:
                     pass
+
+    @property
+    def _text_preset(self) -> Preset | None:
+        return self.preset if self.preset is not None and self.preset.output == "text" else None
+
+    async def _write(self, ctx: CallCtx, result: JobResult, start: PageData) -> None:
+        preset = self._text_preset
+        assert preset
+        self.stage("write", "started")
+        instructions = (self.req.preset_prompt or "").strip() or preset.prompt
+        try:
+            text = await run_writer(ctx, preset_title=preset.title, instructions=instructions, query=self.req.query,
+                                    url=start.final_url or start.url, title=start.title, columns=result.columns,
+                                    rows=result.rows, page=start.markdown(False))
+            result.text = text
+            self.emit("writer.done", "write", {"preset": preset.id, "chars": len(text)})
+            self.log("info", f"{preset.title}: готово, {len(text)} симв.", "write")
+        except LLMFailure as e:
+            self.log("warn", f"Writer недоступен ({e.message}) — результат только таблицей", "write")
+        self.stats.duration_ms = int((time.monotonic() - self.t0) * 1000)
+        result.stats = self.stats.model_copy(deep=True)
+        self.stage("write", "finished")
 
     def _fail(self, code: str, message: str, stage: Stage | None) -> None:
         err = ErrorInfo(code=code, message=message)  # type: ignore[arg-type]
@@ -346,7 +385,8 @@ class Runner:
         self.stats.rows_final = len(rows)
         self.stats.duration_ms = int((time.monotonic() - self.t0) * 1000)
         return JobResult(columns=cols, rows=[public_row(r, cols) for r in rows],
-                         report=" ".join([report, *notes]).strip(), stats=self.stats.model_copy(deep=True))
+                         report=" ".join([report, *notes]).strip(), stats=self.stats.model_copy(deep=True),
+                         preset=self.preset.id if self.preset else "table")
 
 
 async def run_job(job: Job, svc: Services) -> None:

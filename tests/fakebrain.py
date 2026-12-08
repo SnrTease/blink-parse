@@ -98,6 +98,15 @@ class FakeBrain:
                                  "in_stock": (stock.group(1) == "да") if stock else None, "url": url}],
                        "note": None})
 
+    def _writer(self, prompt: str) -> str:
+        block = re.search(r'<rows count="\d+">\n(.*?)\n</rows>', prompt, re.S)
+        rows = [json.loads(l) for l in block.group(1).splitlines() if l.strip()] if block else []
+        names = ", ".join(r.get("name", "?") for r in rows)
+        marker = " [маркер]" if "ВСТАВЬ_МАРКЕР" in prompt else ""
+        text = f"**Новинки магазина** 🛒\n\n✅ {names}\n🔗 источник{marker}"
+        # raw line breaks inside the JSON string (models do that): the parser must cope
+        return '```json\n{"text": "' + text + '"}\n```'
+
     def _critic(self, prompt: str) -> str:
         block = re.search(r"<rows count=\"\d+\">\n(.*?)\n</rows>", prompt, re.S)
         rows = [json.loads(l) for l in block.group(1).splitlines() if l.strip()] if block else []

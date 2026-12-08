@@ -122,6 +122,7 @@ FAKE_PROVIDERS = {
             "stop_generating": {"selectors": ["#stop"]},
             "last_response": {"selectors": [".msg.assistant .md"], "code_selectors": ["pre"]},
             "error_texts": ["FAKE RATE LIMIT"],
+            "account": {"guest": ["#signin"], "domains": ["127.0.0.1"]},
         },
     },
 }
@@ -142,6 +143,7 @@ def providers_file(tmp_path):
 @pytest.fixture
 def test_settings(cdp_url, providers_file, tmp_path):
     return Settings(_env_file=None, cdp_url=cdp_url, chat_providers_file=str(providers_file),
-                    history_dir=str(tmp_path / "history"),
+                    history_dir=str(tmp_path / "history"), presets_user_file=str(tmp_path / "presets.user.json"),
                     router_providers="fake", worker_providers="fake", critic_providers="fake",
+                    writer_providers="fake",
                     page_timeout_ms=15000, worker_concurrency=4, browser_concurrency=3)

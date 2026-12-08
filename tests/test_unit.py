@@ -179,3 +179,22 @@ def test_looks_incomplete():
     assert looks_incomplete('{"a": {"b": 1}')
     assert not looks_incomplete('```json\n{"a": {"b": 1}}\n```\nГотово')
     assert not looks_incomplete("просто текст без json")
+
+
+
+def test_derived_columns_not_grounded_and_kept_by_critic():
+    from app.agents import mark_derived
+    from app.schemas import Column
+    cols = [Column(key="title", title="Заголовок"), Column(key="short_summary", title="Кратко"),
+            Column(key="verdict_text", title="Итог", derived=True)]
+    mark_derived(cols)
+    assert [c.derived for c in cols] == [False, True, True]
+    rows = [{"_id": "r1", "_source": "https://x.ru/", "_flags": [], "title": "Plagiat AI",
+             "short_summary": "Сервис бесплатно проверяет тексты на заимствования.", "verdict_text": "Полезно"}]
+    page = PageIndex("# Plagiat AI\nБесплатная онлайн проверка на антиплагиат")
+    assert ground_rows(rows, cols, {"https://x.ru/": page}) == 0 and rows[0]["_flags"] == []
+    ops = CriticOutput(patches=[{"id": "r1", "key": "short_summary", "value": None, "reason": "unverified"},
+                                {"id": "r1", "key": "title", "value": "Plagiat AI — сервис"}], report="ok")
+    kept, info = apply_critic(rows, ops, cols)
+    assert kept[0]["short_summary"].startswith("Сервис") and info["patched"] == 1
+    assert "[derived]" in __import__("app.prompts", fromlist=["x"])._columns_block(cols)

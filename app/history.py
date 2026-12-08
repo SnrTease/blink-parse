@@ -47,7 +47,7 @@ class HistoryStore:
         stats = res.stats if res else None
         item = HistoryItem(
             job_id=job.id, created_at=job.created_at, finished_at=now_iso(), state=job.state,
-            url=str(job.request.url), query=job.request.query,
+            url=str(job.request.url), query=job.request.query, preset=job.request.preset,
             rows=len(res.rows) if res else 0, duration_ms=stats.duration_ms if stats else 0,
             providers=sorted(stats.providers_used) if stats else sorted({c.provider for c in job.chats}),
             chats=len(job.chats), error=job.error.message if job.error else None,

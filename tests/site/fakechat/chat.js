@@ -10,6 +10,11 @@
     $('captcha').style.display = 'block';
     setTimeout(() => { $('captcha').style.display = 'none'; }, captchaMs);
   }
+  // accounts: no 'fake_user' in localStorage -> guest page with a "Войти" button that opens a login form
+  if ($('signin')) {
+    if (!localStorage.getItem('fake_user')) $('signin').style.display = 'inline-block';
+    $('signin').onclick = () => { $('login-form').style.display = 'block'; };
+  }
   const getText = () => (isCE ? input.innerText : input.value);
   const clear = () => { if (isCE) input.innerHTML = ''; else input.value = ''; };
   let busy = false;

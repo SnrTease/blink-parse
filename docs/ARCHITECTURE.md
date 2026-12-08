@@ -11,7 +11,7 @@
 |---|---|---|---|
 | A | **UI-окно** (`--app`, профиль `%LOCALAPPDATA%\BlinkParse\ui-<chrome\|edge\|chromium>`) | `launcher.py` | показывает `static/index.html` |
 | B | **Скрейпер** (headless Chromium из Playwright) | `lifespan` FastAPI, один на приложение | рендер целевых сайтов |
-| C | **ИИ-браузер** (ваш Chrome/Edge с вкладками DeepSeek / Gemini / Qwen / Kimi) | вы (`start_ai_browser.bat`) | LLM-слой: Playwright `connect_over_cdp(CDP_URL)` |
+| C | **ИИ-браузер** (ваш Chrome/Edge с вкладками DeepSeek / Gemini / Qwen / Kimi) | `blinkparse.bat` (`ai_browser.ensure()` до старта сервера) | LLM-слой: Playwright `connect_over_cdp(CDP_URL)` |
 
 Все три работают через **один** экземпляр `async_playwright()` в одном event loop.
 
@@ -26,7 +26,13 @@
 ноль зависимостей, отдельный процесс, нет конфликта потоков. `pywebview` отклонён: требует главный поток
 и `pythonnet`, из-за чего uvicorn и Playwright пришлось бы уносить в фоновый поток со своим loop.
 
-`python -m app [--mode app|web|none] [--port N]`:
+**Единая точка входа — `blinkparse.bat`** (= `python -m app [--mode app|web|none] [--port N] [--desktop N] [--no-ai-browser]`):
+0. `ai_browser.ensure(desktop=2)`: ИИ-браузер не запущен → запуск на виртуальном столе 2 и возврат на исходный (§2);
+   запущен, но у какого-то чата нет вкладки (`/json/list` + `plan_tabs`) **или его окно не на столе 2** → `--arrange` на
+   столе 2: недостающие окна открываются, «чужие по столу» переоткрываются там (новое окно с тем же URL, затем старое
+   закрывается; логин в cookies сохраняется); всё на месте → ничего. Стол окна: временный уникальный `document.title`
+   вкладки чата → окно с таким заголовком (`EnumWindows`) → `IVirtualDesktopManager::GetWindowDesktopId`
+   (документированный API; переносить окна чужого процесса он не умеет, поэтому — переоткрытие) Неудача не мешает старту: ИИ-браузер можно запустить кнопкой в UI;
 1. свободный порт (8000 или случайный) → `uvicorn.Server(Config(loop="none")).serve()` через `asyncio.run`;
 2. после старта — окно `--app=http://127.0.0.1:PORT --user-data-dir=<ui-KIND> --window-size=1200,820 --no-first-run --no-default-browser-check --disable-sync`
    (свой профиль на каждый браузер, не общий с вашим обычным);
@@ -39,7 +45,7 @@ Windows: Playwright требует `ProactorEventLoop`; `uvicorn --reload/--work
 
 ## 2. ИИ-браузер (C): подготовка и безопасность
 
-`start_ai_browser.bat` → `python -m app.ai_browser [--desktop N] [--stay] [--arrange] [--providers a,b]`:
+Запускается из `blinkparse.bat` (шаг 0 в §1). Вручную: `python -m app.ai_browser [--desktop N] [--stay] [--arrange] [--providers a,b]`:
 1. переключается на виртуальный рабочий стол Windows №2 (по умолчанию; создаёт его через Win+Ctrl+D, если нет;
    текущий стол читается из реестра `Explorer\VirtualDesktops`, переключение — Win+Ctrl+←/→);
 2. запускает Chrome (или Edge):
@@ -50,7 +56,9 @@ Windows: Playwright требует `ProactorEventLoop`; `uvicorn --reload/--work
 Если браузер уже запущен, окна только переставляются на текущем столе (окна чужого процесса нельзя перенести
 на другой виртуальный стол без недокументированного API). `--arrange` — только переставить.
 - **Отдельный профиль обязателен:** Chrome 136+ игнорирует `--remote-debugging-port` для профиля по умолчанию.
-  Логинитесь в чаты один раз в этом профиле — сессии сохраняются.
+  Логинитесь в чаты один раз в этом профиле — сессии сохраняются (до выхода по инициативе самого сайта).
+  Вход, выход и смена аккаунта — из интерфейса, панель «Аккаунты» (§5 «Аккаунты»). Запустить ИИ-браузер можно
+  кнопкой в UI (`POST /api/ai-browser/start` = `python -m app.ai_browser`).
 - **Безопасность:** открытый CDP-порт = полный контроль над этим профилем для любого локального процесса.
   Порт слушает только `127.0.0.1`; держите в этом профиле только ИИ-чаты, не банки/почту.
 - Флаги `--disable-*-throttling/backgrounding` нужны, чтобы фоновые вкладки продолжали рендерить стриминг ответа.
@@ -85,7 +93,7 @@ BlinkParse/
 ├─ static/index.html          весь UI одним файлом (vanilla HTML/CSS/JS)
 ├─ chat_providers.json        правила работы с веб-чатами (селекторы, действия, таймауты)
 ├─ tests/                     pytest: фикстурный сайт, FakeWebChat, e2e
-├─ .env.example · requirements.txt · blinkparse.bat · start_ai_browser.bat
+├─ .env.example · requirements.txt · blinkparse.bat (единственный запуск)
 └─ docs/ARCHITECTURE.md
 ```
 Зависимости: `fastapi`, `uvicorn`, `playwright`, `pydantic-settings`, `markdownify` (+`beautifulsoup4`);
@@ -104,6 +112,10 @@ CHAT_PROVIDERS_FILE=chat_providers.json
 ROUTER_PROVIDERS=gemini,deepseek
 WORKER_PROVIDERS=deepseek,qwen,gemini
 CRITIC_PROVIDERS=kimi,deepseek
+WRITER_PROVIDERS=deepseek,kimi,gemini   # текст текстовых пресетов (Telegram-пост, выжимка)
+PRESETS_FILE=presets.json
+PRESETS_USER_FILE=             # пусто → %LOCALAPPDATA%\BlinkParse\presets.user.json (правки промптов пользователем)
+WRITER_PAGE_CHARS=6000         # текст стартовой страницы для Writer рядом со строками
 
 # Лимиты
 MAX_PAGES=20
@@ -122,6 +134,30 @@ BLOCKED_RECHECK_S=30           # пропущенная вкладка снов�
 HISTORY_DIR=                   # пусто → %LOCALAPPDATA%\BlinkParse\history
 HISTORY_KEEP=200
 ```
+
+### `presets.json` — пресеты результата
+```jsonc
+{"presets": [
+  {"id": "table", "title": "Таблица", "output": "table", "description": "…", "query": ""},
+  {"id": "telegram", "title": "Telegram-пост", "output": "text",
+   "description": "…",
+   "query": "Сделай пост для Telegram о том, что есть на этой странице",   // подставляется в пустой запрос
+   "router_hint": "…",          // добавляется в промпт Router: какие колонки нужны для текста
+   "prompt": "…"}               // инструкции Writer (системный промпт пресета), пользователь может править
+]}
+```
+`output: "table"` — обычный пайплайн. `output: "text"` — после `finalize` стадия `write`: роль **Writer** (по
+`WRITER_PROVIDERS`) получает промпт пресета, запрос пользователя, финальные строки (`<rows>`, только непустые поля
++ `_source`) и текст стартовой страницы (`<page>`, до `WRITER_PAGE_CHARS`) и отвечает `{"text": str}`.
+Промпт: `JobRequest.preset_prompt` (правка на одну задачу) → сохранённый пользователем → встроенный.
+**Свои категории** пользователя и его правки встроенных промптов — в `presets.user.json` (вне репозитория,
+обновления их не затирают): `{"prompts": {"telegram": str}, "presets": [{"id": "u-otzyvy", "title", "output",
+"description", "query", "router_hint", "prompt"}]}`. id своей категории = `u-` + транслит названия (`-2`, `-3` при
+совпадении), до 50 штук. Своя категория `text` без `router_hint` → Router получает общую подсказку
+(одна строка на предмет текста: заголовок, derived-пересказ и пункты, факты, ссылка); `table` — это просто
+сохранённый запрос (`query`) и, при желании, `router_hint`. Writer не ответил → задача всё равно `completed`, `text: null`, `warn` в логе.
+Встроенные: `table`, `telegram` (заголовок, абзацы и пункты с эмодзи по смыслу, ⚠️ ограничения, 🔗 ссылка,
+хэштеги, ≤ 900 символов), `digest` (Markdown: заголовок, суть, пункты, вывод, источник).
 
 ### `chat_providers.json`
 ```jsonc
@@ -153,6 +189,13 @@ HISTORY_KEEP=200
       "stop_generating": {"selectors": ["..."]},
       "last_response": {"selectors": [".ds-markdown"], "code_selectors": ["pre"], "exclude": [".ds-think-content"]},
       "blocked": {"login": ["input[type=password]"]},
+      "account": {                 // панель «Аккаунты» (необязательно)
+        "guest": ["button.login-button"],       // видно → чат работает, но никто не вошёл
+        "guest_text": "^(Войти|Sign in)$",     // regex по тексту видимых button/a/[role=button]
+        "login_url": "https://chat.deepseek.com/sign_in",  // что открыть по «Войти» (иначе start_url)
+        "domains": ["deepseek.com"],          // cookies + storage, очищаемые при «Выйти» (иначе hosts)
+        "note": "…"                            // предупреждение у «Выйти» (Gemini: выход из всего Google)
+      },
       "error_texts": ["Server busy", "rate limit"],
       "timeouts": {}               // переопределение defaults
     }
@@ -253,6 +296,24 @@ HISTORY_KEEP=200
   резервируется (`window.name = "blinkparse-view"` + `reserved`; метка переживает перезапуск сервера):
   пайплайн никогда не пишет во вкладку, которую читает пользователь.
 
+### Аккаунты
+Логины живут в профиле ИИ-браузера (cookies + localStorage). Приложение **не видит и не вводит** пароли и коды —
+только открывает страницу входа и следит за состоянием.
+- `accounts()` — по каждому провайдеру состояние его рабочей вкладки (у всех вкладок общий профиль):
+  `ok` (вошли) · `guest` (чат работает без входа: виден `account.guest` / `guest_text`) · `login` (страница входа:
+  `blocked.login` / `url_contains` / чужой хост) · `captcha` · `unknown` (страница грузится) · `no_tab` (нет вкладки).
+- `login(provider, fresh)` — `fresh`: сначала `logout`. Открывает `account.login_url` (иначе `start_url`) в
+  **отдельном окне** ИИ-браузера (как `open_chat`: зарезервировано, в пул не попадает) и выводит вперёд; без
+  `login_url` нажимает кнопку «Войти» гостевой страницы, чтобы открылась форма. Наблюдатель раз в 2 с проверяет
+  окно: когда страница была «не вошли», а затем дважды подряд `ok` с видимым полем ввода, — окно закрывается,
+  рабочие вкладки провайдера перезагружаются (`start_url`), сбрасываются кэш настройки модели и пауза `blocked`.
+  Пользователь закрыл окно сам — вкладки тоже перезагружаются. Таймаут 15 мин. Пока окно открыто, новые вкладки
+  этого провайдера (всплывающие окна OAuth) в пул не берутся. Повторный вызов только выводит окно вперёд.
+- `logout(provider)` — удаляет cookies доменов `account.domains` (и поддоменов) и `Storage.clearDataForOrigin`
+  (localStorage, IndexedDB, service workers, cache) для этих доменов, `www.` и хостов вкладок; затем
+  перезагружает свободные вкладки. Если вкладка провайдера занята задачей — `400`. Gemini: домен `google.com` →
+  выход из всех сервисов Google в этом профиле (`account.note`).
+
 ### JSON и ремонт (`jsonx.py`, `agents.py`)
 Из текста: снять ограждения → перебрать кандидаты `{…}` по балансу скобок → первый, что проходит
 `json.loads` **и** Pydantic. Ошибка → **в том же чате** отправляется repair-сообщение (текст ошибки +
@@ -274,9 +335,32 @@ HISTORY_KEEP=200
 | `GET` | `/api/jobs/{job_id}` | `JobStatus` |
 | `POST` | `/api/tabs/refresh` | `{"tab_ids": [str] \| null}` → `{"results": [{"tab_id", "provider", "status": "ok"\|"busy"\|"captcha"\|"login"\|"error", "model"?, "error"?}], "tabs": [ChatTab]}` · `503` нет CDP |
 | `POST` | `/api/chats/open` | `{"url": str}` → `{"provider", "url"}` · `400` чужая ссылка · `502` не открылось |
+| `GET` | `/api/accounts` | `AccountsResponse` (пересканирует вкладки) |
+| `POST` | `/api/accounts/{provider}/login` | `{"fresh": bool = false}` → `{"provider", "status": "opened"\|"already_open", "url"?}` · `400` неизвестный провайдер / нет CDP / вкладка занята (при `fresh`) · `502` |
+| `POST` | `/api/accounts/{provider}/logout` | → `{"provider", "status": "signed_out", "domains": [str]}` · `400` неизвестный провайдер / нет CDP / вкладка занята · `502` |
+| `POST` | `/api/ai-browser/start` | → `{"started": bool, "running": bool}` (`running` — уже был подключён) |
+| `GET` | `/api/presets` | `[Preset]` |
+| `POST` | `/api/presets` | `PresetCreate` → `201 Preset` (своя категория) · `422` текстовая без промпта · `400` больше 50 |
+| `PUT` | `/api/presets/{id}` | `PresetUpdate` → `Preset`. Встроенная: только `{"prompt"}` (сохраняется как пользовательский), иначе `400`; «Таблица» — `400`. Своя: любые поля · `404` нет такой |
+| `DELETE` | `/api/presets/{id}` | своя категория → `{"deleted": id}` · встроенная `400` · `404` |
+| `DELETE` | `/api/presets/{id}/prompt` | встроенная → `Preset` (вернулся встроенный промпт) · своя `400` · `404` |
 | `GET` | `/api/history` | `[HistoryItem]`, новые сверху |
 | `GET` | `/api/history/{job_id}` | `HistoryRecord` (с `result` и `chats_list`) · `404` |
 | `DELETE` | `/api/history/{job_id}` | `{"deleted": job_id}` · `404` |
+
+`POST`/`DELETE` с заголовком `Origin` не с `127.0.0.1` / `localhost` → `403` (чужие сайты не управляют API).
+
+```python
+class AccountStatus(BaseModel):
+    provider: str; title: str
+    status: Literal["ok", "guest", "login", "captcha", "unknown", "no_tab"]
+    tabs: int                    # рабочих вкладок этого чата
+    login_open: bool             # окно входа, открытое BlinkParse, ждёт пользователя
+    note: str | None             # предупреждение к «Выйти»
+
+class AccountsResponse(BaseModel):
+    connected: bool; error: str | None; accounts: list[AccountStatus]
+```
 
 Экспорт JSON/CSV — на клиенте. В памяти — последние 20 задач; на диске — история (`HISTORY_DIR`, последние
 `HISTORY_KEEP`): каждая завершённая/упавшая/отменённая задача с запросом, результатом и ссылками на чаты.
@@ -288,7 +372,8 @@ class ChatRef(BaseModel):        # один диалог, использован
 class HistoryItem(BaseModel):    # строка списка истории
     job_id: str; created_at: str; finished_at: str
     state: Literal["running", "completed", "failed", "cancelled"]
-    url: str; query: str; rows: int; duration_ms: int; providers: list[str]; chats: int; error: str | None
+    url: str; query: str; preset: str; rows: int; duration_ms: int; providers: list[str]; chats: int
+    error: str | None
 
 class HistoryRecord(HistoryItem):
     request: dict; result: JobResult | None; chats_list: list[ChatRef]
@@ -301,8 +386,8 @@ class HistoryRecord(HistoryItem):
 ```python
 Scalar = str | int | float | bool | None
 ColumnType = Literal["string", "number", "integer", "url", "date", "boolean"]
-Stage = Literal["fetch", "route", "crawl", "extract", "verify", "critic", "finalize"]
-Role = Literal["router", "worker", "critic"]
+Stage = Literal["fetch", "route", "crawl", "extract", "verify", "critic", "finalize", "write"]
+Role = Literal["router", "worker", "critic", "writer"]
 TabState = Literal["ready", "busy", "blocked", "cooldown"]
 
 # ---------- API ----------
@@ -312,6 +397,21 @@ class JobRequest(BaseModel):
     max_pages: int = Field(default=20, ge=1, le=100)        # срезается до MAX_PAGES
     follow_links: Literal["auto", "yes", "no"] = "auto"
     tab_ids: list[str] | None = None                         # какие ИИ-вкладки использовать; None = все найденные
+    preset: str = "table"                                    # id из presets.json; неизвестный → 422
+    preset_prompt: str | None = None                         # ≤ 8000; промпт Writer только для этой задачи
+
+class Preset(BaseModel):                                     # GET /api/presets
+    id: str; title: str; output: Literal["table", "text"]; description: str; query: str; router_hint: str
+    prompt: str                                              # действующий (пользовательский или встроенный)
+    default_prompt: str                                      # встроенный — для «Сбросить»
+    customized: bool                                         # prompt сохранён пользователем (встроенная)
+    builtin: bool                                            # из presets.json: не удаляется, меняется только prompt
+
+class PresetCreate(BaseModel):                               # POST /api/presets — своя категория
+    title: str (1…40); output: "table"|"text" = "text"; description: str = "" (≤300); query: str = "" (≤4000)
+    router_hint: str = "" (≤1500); prompt: str = "" (≤8000; для "text" обязателен)
+
+class PresetUpdate(BaseModel):                               # PUT: все поля необязательны; prompt 10…8000
 
 class JobCreated(BaseModel):
     job_id: str                                              # "j_" + 10 символов
@@ -358,6 +458,7 @@ class Column(BaseModel):
     title: str = Field(min_length=1, max_length=60)
     type: ColumnType = "string"
     description: str = Field(default="", max_length=300)
+    derived: bool = False        # значение ПИШЕТ Worker (пересказ, вывод, категория), а не копирует со страницы
 
 class RouterPlan(BaseModel):                                 # ответ модели Router
     task_summary: str
@@ -424,6 +525,8 @@ class JobResult(BaseModel):
     rows: list[Row]
     report: str
     stats: Stats
+    preset: str = "table"
+    text: str | None = None      # текстовый пресет: ответ Writer (None — Writer не справился)
 
 class ErrorInfo(BaseModel):
     code: Literal["fetch_failed", "cdp_unavailable", "no_chat_tabs", "llm_error",
@@ -453,7 +556,7 @@ data: {"seq":17,"ts":"2026-12-07T15:04:05.123Z","job_id":"j_8f3k2m9x1q","type":"
 
 | `type` | `stage` | `data` |
 |---|---|---|
-| `job.started` | `null` | `{"url", "query", "max_pages", "follow_links", "roles": {"router": [str], "worker": [str], "critic": [str]}, "tabs": [ChatTab]}` — роли уже отфильтрованы по выбранным вкладкам |
+| `job.started` | `null` | `{"url", "query", "max_pages", "follow_links", "preset": str, "roles": {"router": [str], "worker": [str], "critic": [str], "writer": [str]}, "tabs": [ChatTab]}` — роли уже отфильтрованы по выбранным вкладкам |
 | `stage` | любой | `{"status": "started"\|"finished", "label": str}` |
 | `log` | любой | `{"level": "debug"\|"info"\|"warn"\|"action"\|"error", "message": str, "tab_id": str\|null}` — **только `action`** = нужно ручное действие пользователя во вкладке `tab_id` (капча/вход); `warn` — просто предупреждение (в т.ч. «пробую другую вкладку») |
 | `page.fetched` | `fetch`\|`crawl` | `{"page_id": int, "url", "final_url", "title", "http_status": int\|null, "chars": int, "links_found": int, "ms": int}` |
@@ -467,7 +570,8 @@ data: {"seq":17,"ts":"2026-12-07T15:04:05.123Z","job_id":"j_8f3k2m9x1q","type":"
 | `progress` | `crawl`\|`extract`\|`critic` | `{"done": int, "total": int}` |
 | `verify.done` | `verify` | `{"exact_duplicates": int, "flagged_values": int, "rows": int}` |
 | `critic.report` | `critic` | `{"removed": [CriticRemoval], "patches": [CriticPatch], "sort": [SortKey], "limit": int\|null, "report": str}` |
-| `job.completed` | `null` | `{"result": JobResult}` — терминальное |
+| `writer.done` | `write` | `{"preset": str, "chars": int}` |
+| `job.completed` | `null` | `{"result": JobResult}` — терминальное (для текстовых пресетов `result.text`) |
 | `job.failed` | `null` | `{"error": ErrorInfo, "stage": Stage\|null}` — терминальное |
 | `job.cancelled` | `null` | `{"partial_result": JobResult\|null}` — терминальное |
 
@@ -483,7 +587,13 @@ data: {"seq":17,"ts":"2026-12-07T15:04:05.123Z","job_id":"j_8f3k2m9x1q","type":"
 [verify]   Python: приведение типов, удаление пустых, точный дедуп, grounding ("unverified:<key>")
 [critic]   Critic батчами по CRITIC_BATCH_ROWS → операции (removed/patches/sort/limit)
 [finalize] применение операций, type-aware сортировка (null в конце), limit → JobResult
+[write]    только текстовые пресеты: Writer → result.text (см. §4 presets.json)
 ```
+**Колонки `derived`** (пересказ «кратко», вывод, категория, плюсы/минусы): Router ставит `derived: true`, а если
+забыл — срабатывает подстраховка по ключу (`summary`, `tldr`, `overview`, `brief`, `conclusion`, `verdict`,
+`sentiment`, `pros`, `cons`…). Worker такие ячейки пишет сам по содержимому страницы (не оставляет null),
+grounding их не проверяет, Critic не обнуляет «за то, что нет на странице» (патч в null для непустой derived-ячейки
+игнорируется).
 Скрейпер: один `chromium.launch(headless=True)`, контекст на задачу, страница на URL; abort для
 `image/media/font`; `domcontentloaded` → best-effort `networkidle` ≤ 3 с → 3 шага автоскролла;
 сбор `a[href]` до чистки; удаление `script, style, noscript, svg, canvas, iframe, template, [aria-hidden=true]`,
@@ -511,9 +621,26 @@ CSV: UTF-8 **с BOM**, разделитель **`;`**, RFC 4180 кавычки (
 JSON: массив строк в порядке таблицы, ключи = `Column.key` + `_source` (без `_id`, `_flags`), отступ 2.
 
 ## 11. UI (`static/index.html`)
-- **Шапка:** «BlinkParse», статус CDP (зелёный/красный + `cdp.error` + подсказка запустить `start_ai_browser.bat`),
-  чипы провайдеров с числом вкладок (`connected_tabs`) и состоянием каждой (`tab.state`); кнопка «Обновить» → `/api/health`.
+- **Шапка:** «BlinkParse», статус CDP (зелёный/красный + `cdp.error` + подсказка перезапустить `blinkparse.bat`),
+  чипы провайдеров с числом вкладок (`connected_tabs`) и состоянием каждой (`tab.state`); кнопка «Проверить чаты» (подсказка: «заново найти вкладки ИИ-браузера и проверить, хватает ли чатов
+  для каждой роли») → `/api/health`.
   Предупреждение, если `roles_ready[role] == false`.
+- **Пресеты (категории):** над полем запроса — переключатель категорий (`GET /api/presets`; «Таблица» по
+  умолчанию; свои категории — после встроенных, с отличимым стилем) и чип **«+ Своя категория»**. Выбор
+  категории: пустой запрос (или ещё не тронутый автозапрос прошлой категории) заполняется `preset.query`. У текстовой
+  категории рядом с переключателем заметная кнопка **«✎ Системный промпт»**, она раскрывает редактор (textarea с
+  `prompt`, пометка «изменён», если `customized`; «не сохранено», если текст отличается). Кнопки редактора:
+  встроенная — «Сохранить как мой» → `PUT {prompt}`, «Сбросить» → `DELETE …/prompt`; своя — «Сохранить» →
+  `PUT {prompt}`. Изменённый, но не сохранённый текст уходит в задачу как `preset_prompt`.
+  «+ Своя категория» и «✎ Изменить» (у выбранной своей категории) открывают форму: название, тип («Текст по
+  промпту» / «Таблица»), описание, запрос по умолчанию, промпт (для текста; при создании предзаполнен шаблоном —
+  копией промпта «Краткая выжимка» или выбранной текстовой категории). «Создать» → `POST`, «Сохранить» → `PUT`,
+  «Удалить категорию» (подтверждение) → `DELETE /api/presets/{id}`; после создания категория выбирается. В `JobRequest` — `preset`.
+  Результат текстового пресета: над таблицей карточка с текстом (`white-space: pre-wrap`, `**жирный**` показан
+  жирным), счётчик символов (для Telegram — предупреждение > 1024 / > 4096), кнопка «Копировать» (по клику
+  пользователя), таблица фактов ниже (свёрнута). `text: null` → пометка «текст не получен, см. лог».
+  В истории — бейдж пресета, текст восстанавливается вместе с таблицей. Стадия `write` («Пост») в полосе стадий
+  только для текстовых пресетов.
 - **Форма:** URL, запрос, max_pages, follow_links, блок «Вкладки ИИ» — чекбоксы по вкладкам, сгруппированные по
   провайдеру (по умолчанию все отмечены → `tab_ids: null`; иначе список отмеченных), Старт/Стоп.
 - **Ход работы:** полоса стадий (`stage`), прогресс (`progress`), живой лог (`log`, `page.*`, `worker.*`, `llm.call`
@@ -526,6 +653,13 @@ JSON: массив строк в порядке таблицы, ключи = `Co
   после каждой задачи. Клик → `GET /api/history/{id}`: результат открывается в таблице (с отчётом, статистикой и
   экспортом, пометка «из истории»), и список чатов задачи (роль, провайдер, время) с кнопками «Открыть чат»
   (`POST /api/chats/open`). Удаление записи — `DELETE`. Кнопка «Повторить» заполняет форму запросом записи.
+- **Аккаунты:** панель «Аккаунты» — `GET /api/accounts` при открытии и раз в 5 с, пока у кого-то `login_open`.
+  Строка на провайдера: название, статус («вошли» зелёный / «гость» серо-жёлтый / «нужен вход», «капча» красные /
+  «нет вкладки»), кнопки: «Войти» (`guest`/`login`) → `login`; «Сменить аккаунт» (`ok`) → `login {fresh: true}`
+  после подтверждения; «Выйти» (`ok`/`guest`) → `logout` после подтверждения (текст подтверждения включает `note`).
+  Пока `login_open` — «Ждём вход в открытом окне…» и кнопка «Показать окно» (повторный `login`). Нет CDP
+  (`connected=false`) — вместо списка `error` и кнопка «Запустить ИИ-браузер» → `POST /api/ai-browser/start`,
+  затем опрос `/api/accounts` и `/api/health`. Во время задачи кнопки входа/выхода недоступны.
 - **Результат:** таблица (заголовки из `router.plan`, серые предварительные строки из `rows.partial`, финальные из
   `job.completed`; `url`-ячейки и значения `http(s)://` кликабельны; колонка «Источник»; `unverified:*` подсвечены),
   отчёт Critic, `Stats` (страницы, вызовы, символы, время, провайдеры), экспорт JSON / CSV.

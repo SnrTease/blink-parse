@@ -103,6 +103,12 @@
           "input[type='password']"
         ]
       },
+      "account": {
+        "login_url": "https://chat.deepseek.com/sign_in",
+        "domains": [
+          "deepseek.com"
+        ]
+      },
       "error_texts": [
         "Server busy",
         "服务器繁忙",
@@ -185,6 +191,18 @@
         "login": [
           "a[href*='ServiceLogin']"
         ]
+      },
+      "account": {
+        "guest": [
+          "[data-test-id='sign-in-button']",
+          "button.sign-in-button"
+        ],
+        "login_url": "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fgemini.google.com%2Fapp",
+        "domains": [
+          "google.com",
+          "gemini.google.com"
+        ],
+        "note": "Выход из Gemini = выход из всех сервисов Google в ИИ-браузере"
       },
       "error_texts": [
         "Something went wrong",
@@ -279,6 +297,12 @@
           "input[type='password']"
         ]
       },
+      "account": {
+        "guest_text": "^(Войти|Sign in|Log in)$",
+        "domains": [
+          "qwen.ai"
+        ]
+      },
       "error_texts": [
         "Too many requests",
         "rate limit",
@@ -355,6 +379,16 @@
         "login": [
           "input[type='password']",
           "[class*='login-modal']"
+        ]
+      },
+      "account": {
+        "guest": [
+          "button.login-button"
+        ],
+        "domains": [
+          "kimi.ai",
+          "kimi.com",
+          "moonshot.cn"
         ]
       },
       "error_texts": [

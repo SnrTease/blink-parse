@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     router_providers: str = "gemini,deepseek"
     worker_providers: str = "deepseek,qwen,gemini"
     critic_providers: str = "kimi,deepseek"
+    writer_providers: str = "deepseek,kimi,gemini"
+    presets_file: str = "presets.json"
+    presets_user_file: str = ""                        # "" -> %LOCALAPPDATA%/BlinkParse/presets.user.json
+    writer_page_chars: int = 6000                      # start-page text given to the Writer next to the rows
 
     max_pages: int = 20
     browser_concurrency: int = 4
@@ -53,6 +57,11 @@ class Settings(BaseSettings):
             if p and p not in out:
                 out.append(p)
         return out
+
+    @property
+    def presets_path(self) -> Path:
+        p = Path(self.presets_file)
+        return p if p.is_absolute() else ROOT / p
 
     @property
     def providers_path(self) -> Path:
@@ -106,6 +115,15 @@ class BlockedCfg(BaseModel):
     url_contains: list[str] = []
 
 
+class AccountCfg(BaseModel):
+    """Account panel (docs §5 "Аккаунты"): how to tell a guest page from a signed-in one and how to sign out."""
+    guest: list[str] = []               # visible -> chat works, but nobody is signed in ("Войти" button)
+    guest_text: str | None = None       # regex on visible button / link text, for buttons without a stable CSS
+    login_url: str | None = None        # page opened by "Войти" (default: start_url)
+    domains: list[str] = []             # cookie / storage domains cleared on sign-out (default: hosts)
+    note: str | None = None             # shown next to "Выйти" (e.g. "выйдет из всех сервисов Google")
+
+
 class SetupStep(BaseModel):
     """Model / mode selection applied after opening a new chat (see docs §4).
 
@@ -140,6 +158,7 @@ class ProviderConfig(BaseModel):
     stop_generating: SelectorSet = SelectorSet()
     last_response: ResponseCfg
     blocked: BlockedCfg = BlockedCfg()
+    account: AccountCfg = AccountCfg()
     error_texts: list[str] = []
     input_methods: list[Literal["fill", "insert_text", "paste"]] = ["fill", "insert_text", "paste"]
     timeouts: Timeouts = Field(default_factory=Timeouts)

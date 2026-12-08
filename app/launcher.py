@@ -113,7 +113,14 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--mode", choices=["app", "web", "none"], default="app",
                     help="app: chromeless window (default); web: normal tab; none: server only")
     ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--desktop", type=int, default=2,
+                    help="virtual desktop for the AI browser windows (1-based); 0 = current")
+    ap.add_argument("--no-ai-browser", action="store_true", help="do not start the AI browser")
     args = ap.parse_args(argv)
+    if not args.no_ai_browser:
+        from .ai_browser import ensure
+        if not ensure(args.desktop):
+            print("Работаю без ИИ-браузера: запустите его кнопкой в интерфейсе (панель «Аккаунты»).")
     port = free_port(args.port)
     # Default Windows policy (Proactor) is required by Playwright; never switch to Selector / --reload.
     try:

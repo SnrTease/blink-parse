@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, TypeVar
 from urllib.parse import urlparse
@@ -13,7 +14,7 @@ from .browser import Link
 from .config import Settings
 from .jsonx import JsonExtractError, extract_model
 from .jobs import now_iso
-from .schemas import (ChatRef, Column, CriticOutput, ResolvedPlan, Role, RouterPlan, Stage, Stats,
+from .schemas import (ChatRef, Column, CriticOutput, ResolvedPlan, Role, RouterPlan, Stage, Stats, WriterOutput,
                       WorkerOutput)
 from .web_llm import CdpHub, ChatError, ChatReply, NoTabsError
 
@@ -135,7 +136,7 @@ def _short_link(url: str, start_host: str) -> str:
 
 
 async def run_router(ctx: CallCtx, *, query: str, url: str, title: str, markdown: str, links: list[Link],
-                     max_pages: int, follow_links: str) -> ResolvedPlan:
+                     max_pages: int, follow_links: str, output_hint: str = "") -> ResolvedPlan:
     s = ctx.settings
     start_host = (urlparse(url).hostname or "").lower()
     shown = links[: s.max_links_for_router]
@@ -143,7 +144,8 @@ async def run_router(ctx: CallCtx, *, query: str, url: str, title: str, markdown
 
     def build(page_chars: int, n_links: int) -> str:
         return prompts.router_prompt(query=query, url=url, title=title, page=markdown[:page_chars],
-                                     links=numbered[:n_links], max_pages=max_pages, follow_links=follow_links)
+                                     links=numbered[:n_links], max_pages=max_pages, follow_links=follow_links,
+                                     output_hint=output_hint)
 
     page_chars, n_links = s.router_page_chars, len(numbered)
     prompt = build(page_chars, n_links)
@@ -155,6 +157,7 @@ async def run_router(ctx: CallCtx, *, query: str, url: str, title: str, markdown
         prompt = build(page_chars, n_links)
 
     plan, _ = await call_json(ctx, "router", "route", prompt, RouterPlan)
+    mark_derived(plan.columns)
 
     ids = [i for i in dict.fromkeys(plan.link_ids) if 1 <= i <= min(n_links, len(shown))]
     if follow_links == "no":
@@ -173,6 +176,17 @@ async def run_router(ctx: CallCtx, *, query: str, url: str, title: str, markdown
     resolved = ResolvedPlan(**plan.model_dump(), links=[shown[i - 1].url for i in ids])
     resolved.link_ids = ids
     return resolved
+
+
+DERIVED_RX = re.compile(r"(^|_)(summary|summarize|tldr|overview|abstract|brief|gist|conclusion|verdict|"
+                        r"sentiment|takeaways?|pros|cons|recommendation|resume)(_|$)")
+
+
+def mark_derived(columns: list[Column]) -> None:
+    """Safety net: summary-like string columns are derived even if the Router forgot to say so."""
+    for c in columns:
+        if not c.derived and c.type == "string" and DERIVED_RX.search(c.key):
+            c.derived = True
 
 
 # ------------------------------------------------------------------ Worker
@@ -244,3 +258,27 @@ async def run_critic(ctx: CallCtx, *, plan: ResolvedPlan, query: str, rows: list
     merged.report = " ".join(reports) if len(reports) <= 1 else "\n".join(
         f"[{i}] {r}" for i, r in enumerate(reports, 1))
     return merged
+
+
+# ------------------------------------------------------------------ Writer
+async def run_writer(ctx: CallCtx, *, preset_title: str, instructions: str, query: str, url: str, title: str,
+                     columns: list[Column], rows: list[dict], page: str) -> str:
+    """Text preset: one call that turns the final rows (+ the start page text) into the user's text."""
+    clean = [{c.key: r.get(c.key) for c in columns if r.get(c.key) is not None} | {"_source": r.get("_source")}
+             for r in rows]
+
+    def build(rs: list[dict], pg: str) -> str:
+        return prompts.writer_prompt(preset_title=preset_title, instructions=instructions, query=query, url=url,
+                                     title=title, rows=rs, page=pg)
+
+    budget = ctx.settings.prompt_max_chars
+    page = page[: ctx.settings.writer_page_chars]
+    prompt = build(clean, page)
+    if len(prompt) > budget:                       # page text goes first, then the tail of the rows
+        page = page[: max(0, len(page) - (len(prompt) - budget) - 100)]
+        prompt = build(clean, page)
+    while len(prompt) > budget and len(clean) > 1:
+        clean = clean[: max(1, int(len(clean) * 0.8))]
+        prompt = build(clean, page)
+    out, _ = await call_json(ctx, "writer", "write", prompt, WriterOutput)
+    return out.text.strip()

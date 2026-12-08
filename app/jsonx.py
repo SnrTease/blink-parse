@@ -51,9 +51,13 @@ def _loads_lenient(s: str) -> Any:
         return json.loads(s)
     except json.JSONDecodeError:
         pass
+    try:
+        return json.loads(s, strict=False)        # raw line breaks inside strings (long texts from the Writer)
+    except json.JSONDecodeError:
+        pass
     fixed = s.replace("“", '"').replace("”", '"').replace(" ", " ")
     fixed = re.sub(r",\s*([}\]])", r"\1", fixed)  # trailing commas
-    return json.loads(fixed)
+    return json.loads(fixed, strict=False)
 
 
 def candidates(text: str) -> list[str]:

@@ -205,8 +205,8 @@ def ground_rows(rows: list[Row], columns: list[Column], pages: dict[str, PageInd
         flags: list[str] = r.setdefault("_flags", [])
         for c in columns:
             v = r.get(c.key)
-            if v is None or isinstance(v, bool):
-                continue
+            if v is None or isinstance(v, bool) or c.derived:
+                continue                    # derived = written by the extractor, not copied from the page
             ok = True
             if c.type in ("number", "integer") and isinstance(v, (int, float)):
                 ok = page.has_number(float(v))
@@ -230,12 +230,15 @@ def ground_rows(rows: list[Row], columns: list[Column], pages: dict[str, PageInd
 def apply_critic(rows: list[Row], ops: CriticOutput, columns: list[Column]) -> tuple[list[Row], dict[str, int]]:
     by_id = {r["_id"]: r for r in rows}
     col_types = {c.key: c.type for c in columns}
+    derived = {c.key for c in columns if c.derived}
     removed_ids = {op.id for op in ops.removed if op.id in by_id}
     applied = 0
     for p in ops.patches:
         r = by_id.get(p.id)
         if r is None or p.key not in col_types or p.id in removed_ids:
             continue
+        if p.value is None and p.key in derived and r.get(p.key) is not None:
+            continue                        # a written summary is never "not found on the page"
         r[p.key] = coerce_value(p.value, col_types[p.key], r.get("_source"))
         flags = r.get("_flags", [])
         tag = f"unverified:{p.key}"

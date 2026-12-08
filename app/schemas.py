@@ -7,12 +7,12 @@ from pydantic import BaseModel, Field, HttpUrl, field_validator
 
 Scalar = str | int | float | bool | None
 ColumnType = Literal["string", "number", "integer", "url", "date", "boolean"]
-Stage = Literal["fetch", "route", "crawl", "extract", "verify", "critic", "finalize"]
-Role = Literal["router", "worker", "critic"]
+Stage = Literal["fetch", "route", "crawl", "extract", "verify", "critic", "finalize", "write"]
+Role = Literal["router", "worker", "critic", "writer"]
 TabState = Literal["ready", "busy", "blocked", "cooldown"]
 Row = dict[str, Any]
 
-ROLES: tuple[Role, ...] = ("router", "worker", "critic")
+ROLES: tuple[Role, ...] = ("router", "worker", "critic", "writer")
 
 
 # ---------------------------------------------------------------- API
@@ -22,6 +22,41 @@ class JobRequest(BaseModel):
     max_pages: int = Field(default=20, ge=1, le=100)
     follow_links: Literal["auto", "yes", "no"] = "auto"
     tab_ids: list[str] | None = None
+    preset: str = Field(default="table", pattern=r"^[a-z][a-z0-9_-]{0,39}$")
+    preset_prompt: str | None = Field(default=None, max_length=8000)   # this job only; None = saved prompt
+
+
+class Preset(BaseModel):
+    """presets.json entry (+ the user's saved prompt)."""
+    id: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,39}$")
+    title: str
+    output: Literal["table", "text"] = "table"
+    description: str = ""
+    query: str = ""                    # suggested request for an empty query box
+    router_hint: str = ""              # extra Router instruction: what the table must capture for the text
+    prompt: str = ""                   # Writer instructions (user-editable)
+    default_prompt: str = ""           # built-in prompt (for "reset")
+    customized: bool = False           # prompt comes from the user's file
+    builtin: bool = False              # from presets.json (can't be deleted; only the prompt is editable)
+
+
+class PresetCreate(BaseModel):
+    """The user's own category."""
+    title: str = Field(min_length=1, max_length=40)
+    output: Literal["table", "text"] = "text"
+    description: str = Field(default="", max_length=300)
+    query: str = Field(default="", max_length=4000)
+    router_hint: str = Field(default="", max_length=1500)
+    prompt: str = Field(default="", max_length=8000)
+
+
+class PresetUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=40)
+    output: Literal["table", "text"] | None = None
+    description: str | None = Field(default=None, max_length=300)
+    query: str | None = Field(default=None, max_length=4000)
+    router_hint: str | None = Field(default=None, max_length=1500)
+    prompt: str | None = Field(default=None, min_length=10, max_length=8000)
 
 
 class JobCreated(BaseModel):
@@ -67,6 +102,9 @@ class Column(BaseModel):
     title: str = Field(min_length=1, max_length=60)
     type: ColumnType = "string"
     description: str = Field(default="", max_length=300)
+    # written by the extractor (summary, verdict, category…) instead of copied from the page:
+    # exempt from grounding, the Critic must not null it for "not found in the page"
+    derived: bool = False
 
 
 class RouterPlan(BaseModel):
@@ -148,6 +186,12 @@ class JobResult(BaseModel):
     rows: list[Row]
     report: str
     stats: Stats
+    preset: str = "table"
+    text: str | None = None            # text presets: the Writer's output (None if it failed)
+
+
+class WriterOutput(BaseModel):
+    text: str = Field(min_length=1)
 
 
 class ChatRef(BaseModel):
@@ -167,6 +211,7 @@ class HistoryItem(BaseModel):
     state: Literal["running", "completed", "failed", "cancelled"]
     url: str
     query: str
+    preset: str = "table"
     rows: int = 0
     duration_ms: int = 0
     providers: list[str] = []
@@ -186,6 +231,28 @@ class RefreshRequest(BaseModel):
 
 class OpenChatRequest(BaseModel):
     url: str = Field(min_length=8, max_length=2000)
+
+
+AccountState = Literal["ok", "guest", "login", "captcha", "unknown", "no_tab"]
+
+
+class AccountStatus(BaseModel):
+    provider: str
+    title: str
+    status: AccountState
+    tabs: int                       # working tabs of this chat
+    login_open: bool                # a sign-in window opened by BlinkParse is waiting for the user
+    note: str | None = None         # caveat about signing out (e.g. Gemini = all of Google)
+
+
+class AccountsResponse(BaseModel):
+    connected: bool
+    error: str | None = None
+    accounts: list[AccountStatus]
+
+
+class LoginRequest(BaseModel):
+    fresh: bool = False             # sign out first: switch account
 
 
 ErrorCode = Literal["fetch_failed", "cdp_unavailable", "no_chat_tabs", "llm_error",

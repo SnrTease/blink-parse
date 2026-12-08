@@ -3,8 +3,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import subprocess
+import sys
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -13,10 +17,12 @@ from playwright.async_api import async_playwright
 from .browser import Scraper
 from .config import ROOT, VERSION, Settings, get_settings, load_providers
 from .history import HistoryStore
+from .presets import PresetError, PresetStore
 from .jobs import JobManager
 from .pipeline import Services, resolve_roles, run_job
-from .schemas import (ROLES, HealthResponse, HistoryItem, HistoryRecord, JobCreated, JobRequest, JobStatus,
-                      OpenChatRequest, RefreshRequest)
+from .schemas import (ROLES, AccountsResponse, AccountStatus, HealthResponse, HistoryItem, HistoryRecord,
+                      JobCreated, JobRequest, JobStatus, LoginRequest, OpenChatRequest, Preset, PresetCreate, PresetUpdate,
+                      RefreshRequest)
 from .web_llm import CdpHub, ChatError
 
 log = logging.getLogger("blinkparse")
@@ -43,7 +49,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception as e:  # noqa: BLE001
             log.warning("Initial CDP scan failed: %s", e)
         app.state.svc = Services(settings=settings, scraper=scraper, hub=hub,
-                                 history=HistoryStore(settings.history_dir or None, settings.history_keep))
+                                 history=HistoryStore(settings.history_dir or None, settings.history_keep),
+                                 presets=PresetStore(settings.presets_path,
+                                                     Path(settings.presets_user_file) if settings.presets_user_file
+                                                     else None))
         app.state.jobs = JobManager(keep=settings.max_jobs_kept)
         try:
             yield
@@ -54,6 +63,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await pw.stop()
 
     app = FastAPI(title="BlinkParse", version=VERSION, lifespan=lifespan)
+
+    @app.middleware("http")
+    async def same_origin_only(request: Request, call_next):
+        # other sites open in the user's browser must not drive the API (sign out, start jobs, delete history)
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            origin = request.headers.get("origin")
+            if origin and urlparse(origin).hostname not in ("127.0.0.1", "localhost", "::1"):
+                return JSONResponse({"detail": "cross-origin request refused"}, status_code=403)
+        return await call_next(request)
 
     @app.get("/", include_in_schema=False)
     async def index() -> Any:
@@ -84,6 +102,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/jobs", response_model=JobCreated, status_code=202)
     async def create_job(req: JobRequest, request: Request) -> JobCreated:
         svc: Services = request.app.state.svc
+        if svc.presets is not None and svc.presets.get(req.preset) is None:
+            raise HTTPException(422, detail=f"Неизвестный пресет: {req.preset}")
         await svc.hub.scan()
         if not svc.hub.connected:
             raise HTTPException(503, detail=svc.hub.error or "Нет CDP-подключения к ИИ-браузеру")
@@ -92,7 +112,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         roles, _ = resolve_roles(settings, usable)
         if not usable or any(not v for v in roles.values()):
             raise HTTPException(503, detail="Не найдено ни одной (выбранной) вкладки ИИ-чата. "
-                                            "Откройте чаты в браузере, запущенном через start_ai_browser.bat.")
+                                            "Откройте чаты в ИИ-браузере (его запускает blinkparse.bat).")
         if not svc.scraper.ready:
             try:
                 await svc.scraper.start()
@@ -159,6 +179,73 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(400, detail=str(e)) from e
         except Exception as e:  # noqa: BLE001
             raise HTTPException(502, detail=f"Не удалось открыть чат: {str(e).splitlines()[0][:200]}") from e
+
+    # ------------------------------------------------------------ accounts in the AI browser
+    @app.get("/api/accounts", response_model=AccountsResponse)
+    async def accounts(request: Request) -> AccountsResponse:
+        svc: Services = request.app.state.svc
+        items = await svc.hub.accounts()
+        return AccountsResponse(connected=svc.hub.connected, error=None if svc.hub.connected else svc.hub.error,
+                                accounts=[AccountStatus(**a) for a in items])
+
+    @app.post("/api/accounts/{provider}/login")
+    async def account_login(provider: str, req: LoginRequest, request: Request) -> dict:
+        svc: Services = request.app.state.svc
+        try:
+            return await svc.hub.login(provider, fresh=req.fresh)
+        except ChatError as e:
+            raise HTTPException(400, detail=str(e)) from e
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(502, detail=f"Не удалось открыть вход: {str(e).splitlines()[0][:200]}") from e
+
+    @app.post("/api/accounts/{provider}/logout")
+    async def account_logout(provider: str, request: Request) -> dict:
+        svc: Services = request.app.state.svc
+        try:
+            return await svc.hub.logout(provider)
+        except ChatError as e:
+            raise HTTPException(400, detail=str(e)) from e
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(502, detail=f"Не удалось выйти: {str(e).splitlines()[0][:200]}") from e
+
+    @app.post("/api/ai-browser/start")
+    async def ai_browser_start(request: Request) -> dict:
+        """Start the AI browser (as blinkparse.bat does at start-up) when it is not running."""
+        svc: Services = request.app.state.svc
+        if await svc.hub.connect():
+            return {"started": False, "running": True}
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        subprocess.Popen([sys.executable, "-m", "app.ai_browser"], cwd=str(ROOT), creationflags=flags,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        return {"started": True, "running": False}
+
+    # ------------------------------------------------------------ presets
+    @app.get("/api/presets", response_model=list[Preset])
+    async def presets_list(request: Request) -> list[Preset]:
+        return await asyncio.to_thread(request.app.state.svc.presets.list)
+
+    async def _presets(request: Request, fn: str, *args):
+        try:
+            return await asyncio.to_thread(getattr(request.app.state.svc.presets, fn), *args)
+        except PresetError as e:
+            raise HTTPException(e.status, detail=e.message) from e
+
+    @app.post("/api/presets", response_model=Preset, status_code=201)
+    async def preset_create(req: PresetCreate, request: Request) -> Preset:
+        return await _presets(request, "create", req)
+
+    @app.put("/api/presets/{preset_id}", response_model=Preset)
+    async def preset_update(preset_id: str, req: PresetUpdate, request: Request) -> Preset:
+        return await _presets(request, "update", preset_id, req)
+
+    @app.delete("/api/presets/{preset_id}")
+    async def preset_delete(preset_id: str, request: Request) -> dict:
+        await _presets(request, "delete", preset_id)
+        return {"deleted": preset_id}
+
+    @app.delete("/api/presets/{preset_id}/prompt", response_model=Preset)
+    async def preset_reset(preset_id: str, request: Request) -> Preset:
+        return await _presets(request, "reset_prompt", preset_id)
 
     # ------------------------------------------------------------ history
     @app.get("/api/history", response_model=list[HistoryItem])

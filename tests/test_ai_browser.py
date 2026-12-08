@@ -47,8 +47,34 @@ async def test_arrange_one_window_per_provider(cdp_url, site, fake_providers):
             assert set(windows) == {"a", "b"} and len(set(windows.values())) == 2
             again = await arrange(cdp_url, list(provs.values()), log=lambda *a: None)
             assert again == windows                                # idempotent: no new windows
+            n_pages = len([t for t in (await (await browser.new_browser_cdp_session()).send("Target.getTargets"))
+                           ["targetInfos"] if t["type"] == "page" and "/fakechat/" in t["url"]])
+            moved = await arrange(cdp_url, list(provs.values()), log=lambda *a: None, recreate={"a"})
+            assert moved["a"] != windows["a"] and moved["b"] == windows["b"]   # "a" re-opened in a new window
+            cdp2 = await browser.new_browser_cdp_session()
+            assert len([t for t in (await cdp2.send("Target.getTargets"))["targetInfos"]
+                        if t["type"] == "page" and "/fakechat/" in t["url"]]) == n_pages   # old one closed
         finally:
             cdp = await browser.new_browser_cdp_session()
             for t in (await cdp.send("Target.getTargets"))["targetInfos"]:
                 if t["type"] == "page" and "/fakechat/" in t["url"]:
                     await cdp.send("Target.closeTarget", {"targetId": t["targetId"]})
+
+
+async def test_missing_providers_from_running_browser(cdp_url, site, fake_providers):
+    import asyncio
+
+    from app.ai_browser import missing_providers
+    base = fake_providers["fake"].model_dump()
+    provs = list(parse_providers({"providers": {
+        "a": {**base, "title": "A", "hosts": ["127.0.0.1"]},
+        "z": {**base, "title": "Z", "hosts": ["chat.example.invalid"]},
+    }}).values())
+    async with async_playwright() as pw:
+        browser = await pw.chromium.connect_over_cdp(cdp_url)
+        page = await browser.contexts[0].new_page()
+        await page.goto(f"{site}/fakechat/ta.html")
+        try:
+            assert await asyncio.to_thread(missing_providers, cdp_url, provs) == ["z"]
+        finally:
+            await page.close()

@@ -157,6 +157,18 @@ button.small { padding: 3px 10px; font-size: 12.5px; }
 .hrow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .hrow .hb { display: flex; gap: 4px; }
 @media (max-width: 860px) { .hrow { grid-template-columns: 1fr 1fr; } .hrow > span { white-space: normal; } }
+.acc-box { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
+.acc-box h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; display: flex; align-items: center; gap: 8px; }
+.acc-box h3 button { margin-left: auto; text-transform: none; letter-spacing: 0; }
+.arow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+.arow:last-of-type { border-bottom: 0; }
+.arow .an { font-weight: 600; min-width: 80px; }
+.arow .ab { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+.abadge { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); font-size: 11.5px; color: var(--muted); cursor: default; }
+.abadge.ok { color: var(--ok); border-color: rgba(76, 195, 138, .45); }
+.abadge.guest { color: #c9b26b; border-color: rgba(201, 178, 107, .45); }
+.abadge.login, .abadge.captcha { color: var(--err); border-color: rgba(239, 107, 107, .5); }
+.acc-hint { margin-top: 8px; font-size: 11.5px; color: var(--muted); }
 .badge.completed { color: var(--ok); border-color: rgba(76, 195, 138, .45); }
 .badge.failed { color: var(--err); border-color: rgba(239, 107, 107, .5); }
 .badge.cancelled, .badge.running { color: var(--warn); border-color: rgba(227, 169, 60, .5); }
@@ -189,6 +201,41 @@ td.unv { background: rgba(227, 169, 60, .12); box-shadow: inset 0 -2px 0 rgba(22
 details { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
 details summary { cursor: pointer; }
 details ul { margin: 6px 0 0; padding-left: 20px; }
+
+.presets .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.presets .seg button { border-radius: 999px; padding: 4px 14px; font-size: 13px; }
+.presets .seg button.on { color: var(--accent); border-color: var(--accent); background: var(--accent-dim); }
+.presets .seg button.own { border-style: dashed; }
+.presets .seg button.add { border-style: dashed; color: var(--muted); }
+.presets .seg .mine { font-size: 10px; margin-left: 6px; opacity: .75; }
+.presets .ptools { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.presets .pdesc { font-size: 12px; color: var(--muted); min-height: 1em; flex: 1 1 200px; }
+.catform { margin-top: 8px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 8px; display: flex; flex-direction: column; gap: 8px; }
+.catform .pt { font-family: var(--mono); font-size: 12.5px; min-height: 140px; line-height: 1.45; }
+.cf-radio { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; }
+.cf-radio label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.cf-err { color: var(--err); font-size: 12.5px; }
+.catform .prow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pbox { margin: 0; font-size: 13px; color: var(--text); }
+.pbox summary { color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pbox .pt { font-family: var(--mono); font-size: 12.5px; min-height: 190px; margin-top: 8px; line-height: 1.45; }
+.pbox .prow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+.pbox .pmsg { font-size: 12px; color: var(--muted); }
+.pbadge { font-size: 11px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--border); color: var(--muted); }
+.pbadge.cust { color: var(--accent); border-color: rgba(91, 157, 255, .5); }
+.pbadge.dirty { color: var(--warn); border-color: rgba(227, 169, 60, .5); }
+.hpre { font-size: 11px; padding: 0 7px; margin-right: 6px; border-radius: 99px; border: 1px solid rgba(91, 157, 255, .45); color: var(--accent); }
+.textcard { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; }
+.tc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 8px; }
+.tc-head strong { font-size: 13px; }
+.tc-head .grow { flex: 1 1 auto; }
+.tc-body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.tc-cnt.warn { color: var(--warn); }
+.tc-cnt.err { color: var(--err); }
+.tc-ok { color: var(--ok); font-size: 12.5px; }
+details.facts { margin-top: 0; font-size: 14px; color: var(--text); }
+details.facts > summary { color: var(--muted); margin-bottom: 8px; }
+.ai-mark { margin-left: 5px; font-size: 10px; font-weight: 600; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; cursor: help; vertical-align: 1px; }
 </style>
 </head>
 <body>
@@ -197,7 +244,7 @@ details ul { margin: 6px 0 0; padding-left: 20px; }
   <div class="brand">Blink<span>Parse</span></div>
   <div class="cdp" id="cdp"><span class="dot"></span><span>Проверка соединения…</span></div>
   <div class="chips" id="chips"></div>
-  <button class="small" id="btnRefresh" type="button">Обновить</button>
+  <button class="small" id="btnRefresh" type="button" title="Заново найти вкладки ИИ-браузера и проверить, хватает ли чатов для каждой роли">Проверить чаты</button>
 </header>
 
 <main>
@@ -210,9 +257,50 @@ details ul { margin: 6px 0 0; padding-left: 20px; }
         <label class="f">Адрес страницы
           <input type="url" id="url" placeholder="https://example.com/catalog" autocomplete="off" spellcheck="false">
         </label>
+        <div class="presets">
+          <div class="seg" id="presetBar" role="group" aria-label="Формат результата"></div>
+          <div class="ptools">
+            <span class="pdesc" id="presetDesc"></span>
+            <button type="button" class="small hidden" id="btnPromptToggle" aria-expanded="false" title="Показать или скрыть системный промпт этой категории">✎ Системный промпт</button>
+            <button type="button" class="small hidden" id="btnCatEdit" title="Изменить свою категорию">✎ Изменить</button>
+            <button type="button" class="small hidden" id="btnCatDelete" title="Удалить свою категорию">Удалить категорию</button>
+          </div>
+          <form class="catform hidden" id="catForm" autocomplete="off">
+            <label class="f">Название (до 40 символов)
+              <input type="text" id="cfTitle" maxlength="40" required>
+            </label>
+            <div class="cf-radio" id="cfTypeRow">
+              <label><input type="radio" name="cfType" value="text" checked> Текст по промпту</label>
+              <label><input type="radio" name="cfType" value="table"> Таблица</label>
+            </div>
+            <label class="f">Описание (необязательно)
+              <input type="text" id="cfDesc" maxlength="300">
+            </label>
+            <label class="f">Запрос по умолчанию (необязательно)
+              <textarea id="cfQuery" rows="2" maxlength="4000"></textarea>
+            </label>
+            <label class="f" id="cfPromptWrap">Промпт
+              <textarea id="cfPrompt" class="pt" rows="8" maxlength="8000" spellcheck="false"></textarea>
+            </label>
+            <div class="prow">
+              <button type="submit" class="small" id="cfSubmit">Создать</button>
+              <button type="button" class="small" id="cfCancel">Отмена</button>
+              <span class="cf-err" id="cfErr"></span>
+            </div>
+          </form>
+        </div>
         <label class="f">Что нужно извлечь
           <textarea id="query" placeholder="Например: все товары с названием, ценой и ссылкой, дешевле 5000, по возрастанию цены. Ctrl+Enter, чтобы запустить."></textarea>
         </label>
+        <details class="pbox hidden" id="promptBox">
+          <summary>Системный промпт <span class="pbadge cust hidden" id="pCust">изменён</span><span class="pbadge dirty hidden" id="pDirty">не сохранено</span></summary>
+          <textarea class="pt" id="promptText" rows="10" spellcheck="false"></textarea>
+          <div class="prow">
+            <button type="button" class="small" id="btnPromptSave">Сохранить как мой</button>
+            <button type="button" class="small" id="btnPromptReset">Сбросить</button>
+            <span class="pmsg" id="pMsg"></span>
+          </div>
+        </details>
         <div class="opts">
           <label class="f n">Макс. страниц
             <input type="number" id="maxPages" min="1" max="100" step="1" value="20">
@@ -237,6 +325,11 @@ details ul { margin: 6px 0 0; padding-left: 20px; }
         <div id="tabsList"><span class="muted small-t">Нет данных</span></div>
         <button type="button" class="small rbtn" id="btnTabsRefresh" title="Новый пустой чат и повторная настройка модели в свободных вкладках">Обновить чаты</button>
         <div class="warnings" id="roleWarn" style="margin-top:8px"></div>
+        <div class="acc-box" id="accBox">
+          <h3>Аккаунты <button type="button" class="small" id="btnAccReload" title="Перепроверить, выполнен ли вход в аккаунты (без перезагрузки вкладок)">⟳</button></h3>
+          <div id="accList"><span class="muted small-t">Нет данных</span></div>
+          <div class="acc-hint">Вход один раз: сессии хранятся в профиле ИИ-браузера. Пароли вводите сами в открывшемся окне — BlinkParse их не видит.</div>
+        </div>
       </div>
     </div>
   </section>
@@ -263,14 +356,28 @@ details ul { margin: 6px 0 0; padding-left: 20px; }
       <button type="button" class="small" id="btnJson" disabled>Экспорт JSON</button>
       <button type="button" class="small" id="btnCsv" disabled>Экспорт CSV</button>
     </div>
-    <div class="twrap"><table id="tbl"><thead></thead><tbody></tbody></table><div class="empty-t" id="tblEmpty">Результатов пока нет</div></div>
+    <div class="textcard hidden" id="textCard">
+      <div class="tc-head">
+        <strong id="tcTitle">Текст</strong>
+        <span class="muted small-t tc-cnt" id="tcCount"></span>
+        <span class="grow"></span>
+        <span class="tc-ok hidden" id="tcCopied">Скопировано</span>
+        <button type="button" class="small" id="btnCopy">Копировать</button>
+      </div>
+      <div class="tc-body" id="tcBody"></div>
+      <div class="muted small-t hidden" id="tcNone">Текст не получен — см. лог; ниже таблица фактов</div>
+    </div>
+    <details class="facts" id="facts" open>
+      <summary class="hidden" id="factsSum">Таблица фактов</summary>
+      <div class="twrap"><table id="tbl"><thead></thead><tbody></tbody></table><div class="empty-t" id="tblEmpty">Результатов пока нет</div></div>
+    </details>
     <div class="sub hidden" id="criticBox"><h3>Отчёт Критика</h3><div class="report" id="criticText"></div><div id="criticDetails"></div></div>
     <div class="sub hidden" id="statsBox"><h3>Статистика</h3><div class="kv" id="stats"></div></div>
     <div class="sub hidden" id="chatsBox"><h3>Чаты задачи</h3><div id="chatsList"></div></div>
   </section>
 
   <section class="card">
-    <h2>История <span class="right"><button type="button" class="small" id="btnHistReload">Обновить</button> <button type="button" class="small" id="btnHistToggle">Свернуть</button></span></h2>
+    <h2>История <span class="right"><button type="button" class="small" id="btnHistReload" title="Перечитать список прошлых запусков с сервера">Обновить</button> <button type="button" class="small" id="btnHistToggle">Свернуть</button></span></h2>
     <div id="histBody">
       <div class="hist-list" id="histList"></div>
       <div class="muted small-t" id="histMsg" style="margin-top:6px"></div>
@@ -324,13 +431,13 @@ function errText(e) { return String((e && e.message) || e); }
 
 const STAGES = [
   ["fetch", "Загрузка"], ["route", "Маршрут"], ["crawl", "Обход"], ["extract", "Извлечение"],
-  ["verify", "Проверка"], ["critic", "Критик"], ["finalize", "Финал"],
+  ["verify", "Проверка"], ["critic", "Критик"], ["finalize", "Финал"], ["write", "Пост"],
 ];
 const ROLE_RU = { router: "Router", worker: "Worker", critic: "Critic" };
 const STATE_RU = { ready: "готова", busy: "занята", blocked: "ждёт вас", cooldown: "пауза" };
 const EVENT_TYPES = [
   "job.started", "stage", "log", "page.fetched", "page.failed", "router.plan", "llm.call", "tab.state",
-  "worker.done", "worker.failed", "rows.partial", "progress", "verify.done", "critic.report",
+  "worker.done", "worker.failed", "rows.partial", "progress", "verify.done", "critic.report", "writer.done",
   "job.completed", "job.failed", "job.cancelled",
 ];
 const TERMINAL = new Set(["job.completed", "job.failed", "job.cancelled"]);
@@ -347,7 +454,16 @@ const S = {
   rows: [], partialMap: new Map(), isPartial: true, resultKind: null,
   exportable: null,         // {jobId, columns, rows}
   stageState: {},
+  presets: [{ id: "table", title: "Таблица", output: "table", description: "", query: "" }],
+  preset: "table",          // selected preset id
+  runPreset: "table",       // preset of the running / shown job
+  suggested: "",            // last query text filled in from a preset
+  resMode: null,            // "table" | "text" layout of the result section
+  textRaw: null,
 };
+const presetById = (id) => S.presets.find((p) => p.id === id) || null;
+const isTextPreset = (id) => !!id && id !== "table";
+const presetTitle = (id) => { const p = presetById(id); return p ? p.title : String(id); };
 
 // ---------- persistence ----------
 const LS_KEY = "blinkparse.form.v1";
@@ -355,7 +471,7 @@ function saveForm() {
   try {
     localStorage.setItem(LS_KEY, JSON.stringify({
       url: $("#url").value, query: $("#query").value,
-      max_pages: $("#maxPages").value, follow_links: $("#follow").value,
+      max_pages: $("#maxPages").value, follow_links: $("#follow").value, preset: S.preset,
     }));
   } catch { /* storage unavailable */ }
 }
@@ -367,6 +483,7 @@ function loadForm() {
     if (typeof v.query === "string") $("#query").value = v.query;
     if (v.max_pages) $("#maxPages").value = v.max_pages;
     if (["auto", "yes", "no"].includes(v.follow_links)) $("#follow").value = v.follow_links;
+    if (typeof v.preset === "string") S.preset = v.preset;
   } catch { /* ignore */ }
 }
 
@@ -392,6 +509,7 @@ async function loadHealth() {
     S.healthBusy = false;
   }
   renderHealth();
+  if (typeof loadAccounts === "function" && !accStarting) loadAccounts();
 }
 
 function clearReadyActions() {
@@ -453,7 +571,7 @@ function renderWarnings() {
   if (!h) return;
   if (!(h.cdp && h.cdp.connected)) {
     const n = el("div", { cls: "note err" });
-    n.append("Нет соединения с ИИ-браузером. Запустите ", el("code", { text: "start_ai_browser.bat" }),
+    n.append("Нет соединения с ИИ-браузером. Запустите ", el("code", { text: "blinkparse.bat" }),
       ", войдите в чаты и нажмите «Обновить».");
     box.append(n);
   }
@@ -589,15 +707,19 @@ function buildStages() {
   const box = $("#stages");
   box.replaceChildren();
   for (const [id, label] of STAGES) {
-    const s = el("span", { cls: "stg", text: label });
+    const s = el("span", { cls: "stg" + (id === "write" ? " hidden" : ""), text: label });
     s.dataset.stage = id;
     box.append(s);
   }
 }
+function showWriteStage(on) {
+  const n = document.querySelector('.stg[data-stage="write"]');
+  if (n) n.classList.toggle("hidden", !on);
+}
 function setStage(id, st) {
   S.stageState[id] = st;
   const n = document.querySelector('.stg[data-stage="' + id + '"]');
-  if (n) n.className = "stg" + (st ? " " + st : "");
+  if (n) n.className = "stg" + (st ? " " + st : "") + (id === "write" && !isTextPreset(S.runPreset) ? " hidden" : "");
 }
 function resetStages() { S.stageState = {}; for (const [id] of STAGES) setStage(id, ""); }
 function setProgress(done, total, label) {
@@ -658,6 +780,7 @@ function renderTable() {
   for (const c of cols) {
     const th = el("th", { text: c.title, title: c.description || c.key });
     if (c.type === "number" || c.type === "integer") th.className = "num";
+    if (c.derived) th.append(el("span", { cls: "ai-mark", text: "ИИ", title: "значение сформулировано ИИ по странице" }));
     tr.append(th);
   }
   tr.append(el("th", { text: "Источник" }));
@@ -794,9 +917,13 @@ function showError(msg) {
 function setRunning(on) {
   S.running = on;
   updateRefreshBtn();
+  if (typeof renderAccounts === "function") renderAccounts();
   $("#btnStart").disabled = on;
   $("#btnStop").disabled = !on;
-  for (const id of ["#url", "#query", "#maxPages", "#follow"]) $(id).disabled = on;
+  for (const id of ["#url", "#query", "#maxPages", "#follow", "#promptText", "#btnPromptSave", "#btnPromptReset"]) $(id).disabled = on;
+  for (const b of document.querySelectorAll("#presetBar button")) b.disabled = on;
+  $("#btnCatEdit").disabled = on; $("#btnCatDelete").disabled = on;
+  if (on) closeCatForm();
   lastSig = "";
   renderHealth();
 }
@@ -816,6 +943,7 @@ function resetRun() {
   $("#criticBox").classList.add("hidden"); $("#statsBox").classList.add("hidden");
   $("#chatsBox").classList.add("hidden"); selHist = null; markHistSel();
   $("#resInfo").textContent = ""; setBadge(null);
+  setResultMode(S.runPreset, true);
   resetStages(); setProgress(0, 0, "");
   logQ = []; logEl.replaceChildren();
   showError(null);
@@ -855,7 +983,14 @@ async function startJob() {
   const body = {
     url, query, max_pages: maxPages, follow_links: $("#follow").value,
     tab_ids: (!all.length || sel.length === all.length) ? null : sel,
+    preset: S.preset,
   };
+  const pr = presetById(S.preset);
+  if (pr && pr.output === "text") {
+    const pt = $("#promptText").value;
+    if (pt !== (pr.prompt || "")) body.preset_prompt = pt;
+  }
+  S.runPreset = S.preset;
   resetRun();
   $("#btnStart").disabled = true;
   let created;
@@ -982,11 +1117,292 @@ function applyResult(res, kind, jobId, badgeLabel) {
   setExportable(jobId || (S.job ? S.job.id : "job"), effectiveColumns(S.rows), S.rows);
   showCritic({ ...(S.critic || {}), report: res.report || (S.critic && S.critic.report) || "" });
   showStats(res.stats);
+  const pid = res.preset || "table";
+  setResultMode(pid);
+  renderTextCard(pid, res.text);
 }
+
+// ---------- text preset result ----------
+function setResultMode(presetId, force) {
+  const mode = isTextPreset(presetId) ? "text" : "table";
+  const det = $("#facts");
+  $("#factsSum").classList.toggle("hidden", mode !== "text");
+  if (force || S.resMode !== mode) det.open = mode !== "text";
+  S.resMode = mode;
+  if (force || mode !== "text") { $("#textCard").classList.add("hidden"); S.textRaw = null; }
+}
+function appendLinked(parent, s) {
+  const re = /https?:\/\/[^\s<>"]+/g;
+  let last = 0, m;
+  while ((m = re.exec(s))) {
+    const trail = (m[0].match(/[.,;:!?)\]»”'"]+$/) || [""])[0];
+    const core = m[0].slice(0, m[0].length - trail.length);
+    const href = safeUrl(core);
+    if (!href) continue;
+    if (m.index > last) parent.append(s.slice(last, m.index));
+    parent.append(makeLink(href, core));
+    last = m.index + core.length;
+    re.lastIndex = last;
+  }
+  if (last < s.length) parent.append(s.slice(last));
+}
+function renderRich(box, raw) {
+  box.replaceChildren();
+  const re = /\*\*([\s\S]+?)\*\*/g;
+  let last = 0, m;
+  while ((m = re.exec(raw))) {
+    if (m.index > last) appendLinked(box, raw.slice(last, m.index));
+    const b = document.createElement("b");
+    appendLinked(b, m[1]);
+    box.append(b);
+    last = m.index + m[0].length;
+  }
+  if (last < raw.length) appendLinked(box, raw.slice(last));
+}
+function renderTextCard(presetId, text) {
+  const card = $("#textCard");
+  if (!isTextPreset(presetId)) { card.classList.add("hidden"); S.textRaw = null; return; }
+  card.classList.remove("hidden");
+  $("#tcTitle").textContent = presetTitle(presetId);
+  $("#tcCopied").classList.add("hidden");
+  const has = typeof text === "string" && text !== "";
+  S.textRaw = has ? text : null;
+  $("#tcNone").classList.toggle("hidden", has);
+  $("#tcBody").classList.toggle("hidden", !has);
+  $("#btnCopy").disabled = !has;
+  const cnt = $("#tcCount");
+  cnt.className = "muted small-t tc-cnt";
+  if (!has) { cnt.textContent = ""; return; }
+  renderRich($("#tcBody"), text);
+  let msg = fmtN(text.length) + " симв.";
+  if (presetId === "telegram") {
+    if (text.length > 4096) { cnt.classList.add("err"); msg += " — длиннее сообщения Telegram (4096)"; }
+    else if (text.length > 1024) { cnt.classList.add("warn"); msg += " — длиннее подписи к фото (1024)"; }
+  }
+  cnt.textContent = msg;
+}
+async function copyText() {
+  const raw = S.textRaw;
+  if (raw === null) return;
+  let ok = false;
+  try { await navigator.clipboard.writeText(raw); ok = true; } catch { /* fall back below */ }
+  const note = $("#tcCopied");
+  if (!ok) {
+    const sel = window.getSelection(), rg = document.createRange();
+    rg.selectNodeContents($("#tcBody"));
+    sel.removeAllRanges(); sel.addRange(rg);
+    try { ok = document.execCommand("copy"); } catch { ok = false; }
+    note.textContent = ok ? "Скопировано" : "Текст выделен — нажмите Ctrl+C";
+  } else note.textContent = "Скопировано";
+  note.classList.remove("hidden");
+  setTimeout(() => note.classList.add("hidden"), 3000);
+}
+$("#btnCopy").addEventListener("click", copyText);
+
+// ---------- presets ----------
+function renderPresetBar() {
+  const bar = $("#presetBar");
+  bar.replaceChildren();
+  for (const p of S.presets) {
+    const b = el("button", { text: p.title, title: p.description || "" });
+    b.type = "button"; b.disabled = S.running;
+    b.classList.toggle("on", p.id === S.preset);
+    if (p.builtin === false) {
+      b.classList.add("own");
+      b.append(el("span", { cls: "mine", text: "моя", title: "Своя категория" }));
+    }
+    b.setAttribute("aria-pressed", p.id === S.preset ? "true" : "false");
+    b.addEventListener("click", () => selectPreset(p.id));
+    bar.append(b);
+  }
+  const add = el("button", { text: "+ Своя категория", title: "Создать свою категорию (текст по промпту или таблица)" });
+  add.type = "button"; add.className = "add"; add.disabled = S.running;
+  add.addEventListener("click", () => openCatForm(null));
+  bar.append(add);
+  updatePresetTools();
+}
+const isOwn = (p) => !!p && p.builtin === false;
+function updatePresetTools() {
+  const p = presetById(S.preset);
+  const text = !!p && p.output === "text";
+  $("#btnPromptToggle").classList.toggle("hidden", !text);
+  $("#btnCatEdit").classList.toggle("hidden", !isOwn(p));
+  $("#btnCatDelete").classList.toggle("hidden", !isOwn(p));
+  for (const id of ["#btnCatEdit", "#btnCatDelete"]) $(id).disabled = S.running;
+  $("#btnPromptSave").textContent = isOwn(p) ? "Сохранить" : "Сохранить как мой";
+  $("#btnPromptReset").classList.toggle("hidden", isOwn(p));
+  syncPromptToggle();
+}
+function syncPromptToggle() {
+  const open = $("#promptBox").open;
+  const b = $("#btnPromptToggle");
+  b.setAttribute("aria-expanded", open ? "true" : "false");
+  b.textContent = open ? "✎ Системный промпт ▴" : "✎ Системный промпт";
+}
+$("#btnPromptToggle").addEventListener("click", () => { const d = $("#promptBox"); d.open = !d.open; });
+$("#promptBox").addEventListener("toggle", syncPromptToggle);
+
+// ----- own categories form -----
+let catEditId = null;
+function catErr(msg) { $("#cfErr").textContent = msg || ""; }
+function openCatForm(id) {
+  if (S.running) return;
+  catEditId = id;
+  const p = id ? presetById(id) : null;
+  catErr("");
+  $("#cfTitle").value = p ? p.title || "" : "";
+  $("#cfDesc").value = p ? p.description || "" : "";
+  $("#cfQuery").value = p ? p.query || "" : "";
+  const cur = presetById(S.preset);
+  const tpl = p ? p : (cur && cur.output === "text" ? cur : presetById("digest"));
+  $("#cfPrompt").value = tpl && tpl.prompt ? tpl.prompt : "";
+  for (const r of document.querySelectorAll('input[name="cfType"]')) {
+    r.checked = r.value === (p ? p.output : "text");
+    r.disabled = !!p;
+  }
+  $("#cfSubmit").textContent = p ? "Сохранить" : "Создать";
+  syncCatType();
+  $("#catForm").classList.remove("hidden");
+  $("#cfTitle").focus();
+}
+function closeCatForm() { catEditId = null; $("#catForm").classList.add("hidden"); catErr(""); }
+function catType() { const r = document.querySelector('input[name="cfType"]:checked'); return r ? r.value : "text"; }
+function syncCatType() { $("#cfPromptWrap").classList.toggle("hidden", catType() !== "text"); }
+for (const r of document.querySelectorAll('input[name="cfType"]')) r.addEventListener("change", syncCatType);
+$("#cfCancel").addEventListener("click", closeCatForm);
+$("#btnCatEdit").addEventListener("click", () => { const p = presetById(S.preset); if (isOwn(p)) openCatForm(p.id); });
+async function catRequest(method, url, body) {
+  const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
+  let d = null; try { d = await r.json(); } catch { /* not json */ }
+  if (!r.ok) throw new Error(formatApiError(r.status, d));
+  return d;
+}
+$("#catForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  if (S.running) return;
+  const title = $("#cfTitle").value.trim();
+  if (!title) { catErr("Укажите название"); return; }
+  if (title.length > 40) { catErr("Название не длиннее 40 символов"); return; }
+  const type = catType();
+  const btn = $("#cfSubmit"); btn.disabled = true; catErr("");
+  try {
+    if (catEditId) {
+      const old = presetById(catEditId);
+      const body = {};
+      if (title !== old.title) body.title = title;
+      if ($("#cfDesc").value !== (old.description || "")) body.description = $("#cfDesc").value;
+      if ($("#cfQuery").value !== (old.query || "")) body.query = $("#cfQuery").value;
+      if (old.output === "text" && $("#cfPrompt").value !== (old.prompt || "")) body.prompt = $("#cfPrompt").value;
+      if (!Object.keys(body).length) { closeCatForm(); return; }
+      const d = await catRequest("PUT", "/api/presets/" + encodeURIComponent(old.id), body);
+      await loadPresets();
+      selectPreset(d && presetById(d.id) ? d.id : old.id, { keepQuery: true });
+      addLog("info", "Категория сохранена: «" + title + "»");
+    } else {
+      const body = { title, output: type, description: $("#cfDesc").value, query: $("#cfQuery").value };
+      if (type === "text") body.prompt = $("#cfPrompt").value;
+      const d = await catRequest("POST", "/api/presets", body);
+      await loadPresets();
+      if (d && presetById(d.id)) selectPreset(d.id);
+      addLog("info", "Создана категория: «" + title + "»");
+    }
+    closeCatForm();
+  } catch (e) {
+    catErr(errText(e));
+    addLog("warn", "Категория: " + errText(e));
+  } finally { btn.disabled = false; }
+});
+$("#btnCatDelete").addEventListener("click", async () => {
+  const p = presetById(S.preset);
+  if (!isOwn(p) || S.running || !confirm("Удалить категорию «" + p.title + "»? Это действие нельзя отменить.")) return;
+  try {
+    await catRequest("DELETE", "/api/presets/" + encodeURIComponent(p.id), null);
+    closeCatForm();
+    S.preset = "table";
+    await loadPresets();
+    addLog("info", "Категория удалена: «" + p.title + "»");
+  } catch (e) {
+    addLog("warn", "Категория: " + errText(e));
+    alert("Не удалось удалить: " + errText(e));
+  }
+});
+function updatePromptUi() {
+  const p = presetById(S.preset);
+  if (!p || p.output !== "text") return;
+  $("#pCust").classList.toggle("hidden", !p.customized);
+  $("#pDirty").classList.toggle("hidden", $("#promptText").value === (p.prompt || ""));
+}
+function selectPreset(id, opts) {
+  const p = presetById(id) || presetById("table") || S.presets[0];
+  S.preset = p.id;
+  if (catEditId && catEditId !== p.id) closeCatForm();
+  renderPresetBar();
+  $("#presetDesc").textContent = p.description || "";
+  const text = p.output === "text";
+  $("#promptBox").classList.toggle("hidden", !text);
+  $("#pMsg").textContent = "";
+  if (text) { $("#promptText").value = p.prompt || ""; updatePromptUi(); }
+  if (!(opts && opts.keepQuery)) {
+    const q = $("#query");
+    const cur = q.value.trim();
+    if (text && (cur === "" || cur === S.suggested)) { q.value = p.query || ""; S.suggested = p.query || ""; }
+    else if (!text && cur !== "" && cur === S.suggested) { q.value = ""; S.suggested = ""; }
+  }
+  saveForm();
+}
+async function loadPresets() {
+  try {
+    const r = await fetch("/api/presets", { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    if (!Array.isArray(d) || !d.some((p) => p && p.id === "table")) throw new Error("пустой список");
+    S.presets = d.filter((p) => p && typeof p.id === "string");
+  } catch (e) {
+    console.warn("presets unavailable", e);
+    S.presets = [{ id: "table", title: "Таблица", output: "table", description: "", query: "" }];
+  }
+  selectPreset(presetById(S.preset) ? S.preset : "table");
+  renderHistory();
+}
+async function presetCall(method, url, body, label) {
+  const p = presetById(S.preset);
+  if (!p || S.running) return;
+  $("#pMsg").textContent = "…";
+  try {
+    const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
+    let d = null; try { d = await r.json(); } catch { /* not json */ }
+    if (!r.ok) throw new Error(formatApiError(r.status, d));
+    const i = S.presets.findIndex((x) => x.id === p.id);
+    if (i >= 0 && d && typeof d.id === "string") S.presets[i] = d;
+    const np = presetById(p.id);
+    $("#promptText").value = np.prompt || "";
+    $("#pMsg").textContent = "";
+    updatePromptUi();
+    addLog("info", label + ": «" + np.title + "»");
+  } catch (e) {
+    $("#pMsg").textContent = "Ошибка: " + errText(e);
+    addLog("error", "Пресет: " + errText(e));
+  }
+}
+$("#btnPromptSave").addEventListener("click", () => {
+  const p = presetById(S.preset);
+  if (p) presetCall("PUT", "/api/presets/" + encodeURIComponent(p.id), { prompt: $("#promptText").value }, "Промпт сохранён как ваш");
+});
+$("#btnPromptReset").addEventListener("click", () => {
+  const p = presetById(S.preset);
+  if (!p || !confirm("Вернуть встроенный промпт пресета «" + p.title + "»? Ваша версия будет удалена.")) return;
+  presetCall("DELETE", "/api/presets/" + encodeURIComponent(p.id) + "/prompt", null, "Промпт сброшен на встроенный");
+});
+$("#promptText").addEventListener("input", updatePromptUi);
 
 const H = {
   "job.started"(d) {
     addLog("stage", "Задача запущена: " + d.url, null, "");
+    if (typeof d.preset === "string") {
+      S.runPreset = d.preset;
+      showWriteStage(isTextPreset(d.preset));
+      if (isTextPreset(d.preset)) setResultMode(d.preset);
+    }
     if (d.roles) addLog("info", Object.entries(d.roles).map(([r, p]) => (ROLE_RU[r] || r) + ": " + (p.join(", ") || "—")).join(" · "));
     for (const t of d.tabs || []) upsertTab(t);
     lastSig = ""; renderHealth();
@@ -1055,6 +1471,9 @@ const H = {
     S.critic = d;
     showCritic(d);
   },
+  "writer.done"(d, env) {
+    addLog("info", "Текст готов: " + fmtN(d.chars) + " симв.", env.ts);
+  },
   "job.completed"(d, env) {
     for (const [id] of STAGES) setStage(id, "done");
     setProgress(1, 1, "");
@@ -1117,6 +1536,141 @@ async function refreshChats() {
 }
 $("#btnTabsRefresh").addEventListener("click", refreshChats);
 
+// ---------- accounts ----------
+const ACC_BADGE = {
+  ok: ["вошли", ""],
+  guest: ["гость", "чат работает без входа; войдите, чтобы не упираться в лимиты гостя"],
+  login: ["нужен вход", ""],
+  captcha: ["капча", ""],
+  unknown: ["…", "страница загружается"],
+  no_tab: ["нет вкладки", ""],
+};
+let accData = null, accPrevOpen = new Map(), accTimer = null, accBusy = false, accLoading = false, accStarting = false;
+
+async function accCall(url, body, label) {
+  accBusy = true; renderAccounts();
+  let ok = false;
+  try {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+    let d = null; try { d = await r.json(); } catch { /* not json */ }
+    if (!r.ok) addLog("warn", label + ": " + formatApiError(r.status, d));
+    else { ok = true; accOk = d; }
+  } catch (e) {
+    addLog("warn", label + ": " + errText(e));
+  } finally {
+    accBusy = false;
+  }
+  return ok;
+}
+let accOk = null;
+async function accLogin(a, fresh) {
+  if (S.running || accBusy) return;
+  if (fresh && !confirm("Сменить аккаунт " + a.title + "? Текущий вход будет завершён, откроется окно входа.")) return;
+  if (await accCall("/api/accounts/" + encodeURIComponent(a.provider) + "/login", { fresh }, a.title)) {
+    const st = accOk && accOk.status;
+    addLog("info", a.title + ": " + (st === "already_open" ? "окно входа уже открыто" : "открыто окно входа — войдите там"));
+  }
+  loadAccounts();
+}
+async function accLogout(a) {
+  if (S.running || accBusy) return;
+  if (!confirm("Выйти из аккаунта " + a.title + "?" + (a.note ? "\n\n" + a.note : ""))) return;
+  const ok = await accCall("/api/accounts/" + encodeURIComponent(a.provider) + "/logout", null, a.title);
+  if (ok) addLog("info", a.title + ": выход выполнен");
+  await loadAccounts();
+  if (ok) loadHealth();
+}
+async function startBrowser() {
+  if (accStarting) return;
+  accStarting = true; renderAccounts();
+  try {
+    if (!(await accCall("/api/ai-browser/start", null, "ИИ-браузер"))) return;
+    addLog("info", "ИИ-браузер: запуск…");
+    const t0 = Date.now();
+    while (Date.now() - t0 < 40000) {
+      await new Promise((res) => setTimeout(res, 2000));
+      await loadAccounts(true);
+      if (accData && accData.connected) { addLog("ok", "ИИ-браузер: подключён"); loadHealth(); return; }
+    }
+    addLog("warn", "ИИ-браузер: не подключился за 40 с");
+  } finally {
+    accStarting = false; renderAccounts();
+  }
+}
+function accBtn(text, fn, title) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "small"; b.textContent = text;
+  if (title) b.title = title;
+  b.disabled = S.running || accBusy;
+  b.addEventListener("click", fn);
+  return b;
+}
+function renderAccounts() {
+  const box = $("#accList"); box.textContent = "";
+  const d = accData;
+  if (!d) { const s = document.createElement("span"); s.className = "muted small-t"; s.textContent = "Нет данных"; box.appendChild(s); return; }
+  if (!d.connected) {
+    const m = document.createElement("div");
+    m.className = "muted small-t"; m.style.marginBottom = "6px";
+    m.textContent = d.error || "Нет подключения к ИИ-браузеру";
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "small"; b.textContent = accStarting ? "запускаю…" : "Запустить ИИ-браузер";
+    b.disabled = accStarting || accBusy;
+    b.addEventListener("click", startBrowser);
+    box.append(m, b);
+    return;
+  }
+  for (const a of d.accounts || []) {
+    const row = document.createElement("div"); row.className = "arow";
+    const n = document.createElement("span"); n.className = "an"; n.textContent = a.title || a.provider;
+    const [label, tip] = ACC_BADGE[a.status] || [String(a.status), ""];
+    const bd = document.createElement("span"); bd.className = "abadge " + (ACC_BADGE[a.status] ? a.status : "unknown");
+    bd.textContent = label; if (tip) bd.title = tip;
+    row.append(n, bd);
+    const bt = document.createElement("span"); bt.className = "ab";
+    if (a.login_open) {
+      const w = document.createElement("span"); w.className = "muted"; w.textContent = "Ждём вход в открытом окне…";
+      bt.append(w, accBtn("Показать окно", () => accLogin(a, false)));
+    } else if (a.status === "guest" || a.status === "login" || a.status === "captcha") {
+      bt.appendChild(accBtn("Войти", () => accLogin(a, false)));
+      if (a.status === "guest") bt.appendChild(accBtn("Выйти", () => accLogout(a)));
+    } else if (a.status === "ok") {
+      bt.append(accBtn("Сменить аккаунт", () => accLogin(a, true)), accBtn("Выйти", () => accLogout(a)));
+    }
+    row.appendChild(bt);
+    box.appendChild(row);
+  }
+}
+function scheduleAccPoll() {
+  if (accTimer) { clearTimeout(accTimer); accTimer = null; }
+  if (accData && accData.connected && (accData.accounts || []).some((a) => a.login_open)) {
+    accTimer = setTimeout(() => loadAccounts(), 5000);
+  }
+}
+async function loadAccounts(quiet) {
+  if (accLoading) return;
+  accLoading = true;
+  let reloadTabs = false;
+  try {
+    const r = await fetch("/api/accounts", { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    for (const a of d.accounts || []) {
+      if (accPrevOpen.get(a.provider) && !a.login_open) reloadTabs = true;
+      accPrevOpen.set(a.provider, !!a.login_open);
+    }
+    accData = d;
+  } catch (e) {
+    accData = { connected: false, error: "Аккаунты недоступны: " + errText(e), accounts: [] };
+  } finally {
+    accLoading = false;
+  }
+  renderAccounts();
+  if (!accStarting) scheduleAccPoll();
+  if (reloadTabs) { addLog("info", "Окно входа закрыто — обновляю вкладки"); loadHealth(); }
+}
+$("#btnAccReload").addEventListener("click", () => loadAccounts());
+
 // ---------- history ----------
 let selHist = null, histItems = [], histBusy = false;
 const HSTATE_RU = { running: "идёт", completed: "готово", failed: "ошибка", cancelled: "отменено" };
@@ -1150,7 +1704,9 @@ function renderHistory() {
     row.append(
       el("span", { cls: "muted", text: fmtLocal(it.created_at), title: it.created_at || "" }),
       el("span", { text: trunc(hostPath(it.url), 40), title: it.url || "" }),
-      el("span", { text: trunc(it.query, 70), title: it.query || "" }),
+      el("span", { title: it.query || "" },
+        isTextPreset(it.preset) ? el("span", { cls: "hpre", text: presetTitle(it.preset) }) : null,
+        trunc(it.query, 70)),
       el("span", { cls: "muted", text: fmtN(it.rows) + " стр." }),
       badge,
       el("span", { cls: "muted", text: (it.providers || []).join(", "), title: (it.providers || []).join(", ") }),
@@ -1191,6 +1747,8 @@ async function openHistory(it) {
   $("#btnJson").disabled = true; $("#btnCsv").disabled = true;
   $("#criticBox").classList.add("hidden"); $("#statsBox").classList.add("hidden");
   showError(null);
+  S.runPreset = (rec.result && rec.result.preset) || rec.preset || it.preset || "table";
+  setResultMode(S.runPreset, true);
   const label = "из истории · " + fmtLocal(rec.created_at || it.created_at);
   if (rec.result) applyResult(rec.result, "history", rec.job_id, label);
   else {
@@ -1222,7 +1780,11 @@ async function repeatHistory(id) {
     const rec = await fetchRecord(id);
     const q = rec.request || {};
     $("#url").value = typeof q.url === "string" ? q.url : (rec.url || "");
+    const pid = typeof q.preset === "string" && presetById(q.preset) ? q.preset : "table";
+    selectPreset(pid, { keepQuery: true });
     $("#query").value = typeof q.query === "string" ? q.query : (rec.query || "");
+    S.suggested = ($("#query").value.trim() === (presetById(pid).query || "").trim() && pid !== "table") ? $("#query").value.trim() : "";
+    if (typeof q.preset_prompt === "string" && pid !== "table") { $("#promptText").value = q.preset_prompt; updatePromptUi(); }
     if (q.max_pages) $("#maxPages").value = q.max_pages;
     if (["auto", "yes", "no"].includes(q.follow_links)) $("#follow").value = q.follow_links;
     saveForm();
@@ -1260,6 +1822,8 @@ for (const id of ["#url", "#query", "#maxPages", "#follow"]) {
 
 loadForm();
 buildStages();
+renderPresetBar();
+loadPresets();
 renderTable();
 loadHealth();
 loadHistory();

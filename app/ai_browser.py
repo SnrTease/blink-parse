@@ -5,6 +5,8 @@
     python -m app.ai_browser --stay           # stay on desktop 2 afterwards
     python -m app.ai_browser --arrange        # only re-arrange an already running AI browser
 
+Normally not run by hand: `blinkparse.bat` (python -m app) calls ensure() before starting the server.
+
 New top-level windows appear on the active virtual desktop, so the script switches there first
 (Win+Ctrl+Arrow / Win+Ctrl+D), opens and tiles the windows over CDP, then switches back.
 """
@@ -12,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import math
 import os
 import subprocess
@@ -77,6 +80,62 @@ class VirtualDesktops:
         guids = [ids[i:i + 16] for i in range(0, len(ids), 16)] or [b""]
         idx = guids.index(cur) if cur in guids else 0
         return len(guids), idx
+
+    @staticmethod
+    def desktop_ids() -> list[bytes]:
+        """GUIDs (16 raw bytes each, as in the registry) of the virtual desktops, in order."""
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops") as k:
+                ids = winreg.QueryValueEx(k, "VirtualDesktopIDs")[0] or b""
+        except OSError:
+            return []
+        return [ids[i:i + 16] for i in range(0, len(ids), 16)]
+
+    @staticmethod
+    def windows_by_title(parts: list[str]) -> dict[str, bytes]:
+        """part -> desktop GUID (raw bytes) of the visible top-level window whose title contains it.
+        Documented IVirtualDesktopManager::GetWindowDesktopId (works for windows of other processes)."""
+        import ctypes
+        import uuid
+        from ctypes import wintypes
+
+        class GUID(ctypes.Structure):
+            _fields_ = [("d1", ctypes.c_ulong), ("d2", ctypes.c_ushort), ("d3", ctypes.c_ushort),
+                        ("d4", ctypes.c_ubyte * 8)]
+
+        def guid(s: str) -> GUID:
+            return GUID.from_buffer_copy(uuid.UUID(s).bytes_le)
+
+        ole32, user32 = ctypes.windll.ole32, ctypes.windll.user32
+        ole32.CoInitialize(None)
+        mgr = ctypes.c_void_p()
+        clsid, iid = guid("aa509086-5ca9-4c25-8f95-589d3c07b48a"), guid("a5cd92ff-29be-454c-8d04-d82879fb3f1b")
+        if ole32.CoCreateInstance(ctypes.byref(clsid), None, 0x1 | 0x4, ctypes.byref(iid), ctypes.byref(mgr)) != 0:
+            return {}
+        vtbl = ctypes.cast(mgr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+        get_id = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, wintypes.HWND, ctypes.POINTER(GUID))(vtbl[4])
+        release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtbl[2])
+        out: dict[str, bytes] = {}
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def each(hwnd, _):
+            if user32.IsWindowVisible(hwnd):
+                buf = ctypes.create_unicode_buffer(512)
+                user32.GetWindowTextW(hwnd, buf, 512)
+                for part in parts:
+                    if part in buf.value and part not in out:
+                        g = GUID()
+                        if get_id(mgr, hwnd, ctypes.byref(g)) == 0:
+                            out[part] = bytes(g)
+            return True
+
+        try:
+            user32.EnumWindows(each, 0)
+        finally:
+            release(mgr)
+        return out
 
     def _combo(self, key: int, extended: bool = False) -> None:
         ext = self.EXTENDED if extended else 0
@@ -159,8 +218,50 @@ def grid(n: int, left: int, top: int, width: int, height: int) -> list[dict]:
 
 
 # ------------------------------------------------------------------ arrange over CDP
-async def arrange(cdp_url: str, providers: list[ProviderConfig], log=print) -> dict[str, int]:
-    """One window per provider, tiled 2×2. Returns provider -> windowId."""
+async def off_desktop(cdp_url: str, providers: list[ProviderConfig], desktop: int) -> list[str]:
+    """Providers whose chat window is NOT on virtual desktop `desktop` (1-based). Windows: a window is found by a
+    temporary unique document.title of its chat tab (the window title shows it), then asked for its desktop."""
+    ids = VirtualDesktops.desktop_ids()
+    want = ids[desktop - 1] if 0 < desktop <= len(ids) else None
+    token = f"blinkparse-{os.getpid()}-{int(time.time())}"
+    async with async_playwright() as pw:
+        browser = await pw.chromium.connect_over_cdp(cdp_url, timeout=10000)
+        cdp = await browser.new_browser_cdp_session()
+        infos = (await cdp.send("Target.getTargets"))["targetInfos"]
+        chosen, _ = plan_tabs([Target(i["targetId"], i["url"]) for i in infos if i["type"] == "page"], providers)
+        want_tids = {t.target_id: pid for pid, t in chosen.items() if t is not None}
+        marked: dict[str, tuple] = {}
+        for ctx in browser.contexts:
+            for pg in ctx.pages:
+                try:
+                    s = await ctx.new_cdp_session(pg)
+                    tid = (await s.send("Target.getTargetInfo"))["targetInfo"]["targetId"]
+                    await s.detach()
+                    if tid in want_tids:
+                        pid = want_tids[tid]
+                        old = await pg.title()
+                        await pg.evaluate("(t) => { document.title = t }", f"{token}-{pid}")
+                        marked[pid] = (pg, old)
+                except Exception:  # noqa: BLE001
+                    continue
+        try:
+            await asyncio.sleep(0.5)            # window titles follow the active tab's title
+            found = await asyncio.to_thread(VirtualDesktops.windows_by_title, [f"{token}-{p}" for p in marked])
+        finally:
+            for pg, old in marked.values():
+                try:
+                    await pg.evaluate("(t) => { document.title = t }", old)
+                except Exception:  # noqa: BLE001
+                    pass
+    return [pid for pid in marked if f"{token}-{pid}" in found and found[f"{token}-{pid}"] != want]
+
+
+async def arrange(cdp_url: str, providers: list[ProviderConfig], log=print,
+                  recreate: set[str] | None = None) -> dict[str, int]:
+    """One window per provider, tiled 2×2. Returns provider -> windowId.
+    recreate: providers whose window is re-opened (e.g. it is on another virtual desktop: new windows appear on
+    the active one, and Windows does not let another process move a window between desktops)."""
+    recreate = recreate or set()
     async with async_playwright() as pw:
         browser = await pw.chromium.connect_over_cdp(cdp_url, timeout=10000)
         cdp = await browser.new_browser_cdp_session()
@@ -174,18 +275,21 @@ async def arrange(cdp_url: str, providers: list[ProviderConfig], log=print) -> d
         result: dict[str, str] = {}
         for p in providers:
             t = chosen[p.id]
+            old = None
             if t is not None:
                 win = (await cdp.send("Browser.getWindowForTarget", {"targetId": t.target_id}))["windowId"]
-                if win not in used_windows:
+                if win not in used_windows and p.id not in recreate:
                     used_windows.add(win)
                     result[p.id] = t.target_id
                     continue
-                # shares a window with another chat: reopen it in its own window (cookies keep the login)
-                url = t.url
-                await cdp.send("Target.closeTarget", {"targetId": t.target_id})
+                # shares a window with another chat / on another desktop: reopen it in its own window here
+                # (cookies keep the login). New window first: closing the last one would quit the browser.
+                url, old = t.url, t.target_id
             else:
                 url = p.start_url or f"https://{p.hosts[0]}/"
             tid = (await cdp.send("Target.createTarget", {"url": url, "newWindow": True}))["targetId"]
+            if old is not None:
+                await cdp.send("Target.closeTarget", {"targetId": old})
             used_windows.add((await cdp.send("Browser.getWindowForTarget", {"targetId": tid}))["windowId"])
             result[p.id] = tid
             log(f"  {p.title}: отдельное окно -> {url}")
@@ -268,13 +372,56 @@ async def _main(args) -> int:
             vd.go_to(args.desktop - 1)
             await asyncio.sleep(0.5)
         print("Открываю окна чатов:")
-        await arrange(cdp_url, providers)
+        await arrange(cdp_url, providers, recreate=set(getattr(args, "recreate", None) or ()))
         print(f"Готово: {len(providers)} окон. CDP: {cdp_url}")
         return 0
     finally:
         if vd is not None and not args.stay:
             await asyncio.sleep(0.5)
             vd.go_to(start_desktop)
+
+
+def missing_providers(cdp_url: str, providers: list[ProviderConfig]) -> list[str]:
+    """Providers of a running AI browser that have no tab."""
+    raw = urllib.request.urlopen(cdp_url.rstrip("/") + "/json/list", timeout=2).read()
+    targets = [Target(t["id"], t.get("url", "")) for t in json.loads(raw) if t.get("type") == "page"]
+    chosen, _ = plan_tabs(targets, providers)
+    return [pid for pid, t in chosen.items() if t is None]
+
+
+def ensure(desktop: int = 2, log=print) -> bool:
+    """Single entry point: the AI browser runs with one window per chat. Not running -> start it on virtual
+    desktop `desktop` and come back; running but some chat window missing -> open it there; else nothing."""
+    settings = get_settings()
+    providers = list(load_providers(settings.providers_path).values())
+    args = argparse.Namespace(desktop=desktop, stay=False, arrange=False, providers="", recreate=[])
+    if cdp_alive(settings.cdp_url):
+        try:
+            miss = missing_providers(settings.cdp_url, providers)
+        except Exception:  # noqa: BLE001
+            miss = []
+        off: list[str] = []
+        if desktop > 0 and sys.platform == "win32":
+            try:
+                off = asyncio.run(off_desktop(settings.cdp_url, providers, desktop))
+            except Exception as e:  # noqa: BLE001
+                log(f"Не удалось проверить рабочие столы окон: {str(e).splitlines()[0][:120] if str(e) else e!r}")
+        if not miss and not off:
+            log("ИИ-браузер уже запущен, окна чатов на месте.")
+            return True
+        titles = {p.id: p.title for p in providers}
+        if miss:
+            log(f"ИИ-браузер запущен, нет окон: {', '.join(titles[m] for m in miss)} — открываю.")
+        if off:
+            log(f"Окна не на рабочем столе {desktop}: {', '.join(titles[o] for o in off)} — переоткрываю там.")
+        args.arrange, args.recreate = True, off
+    else:
+        log("Запускаю ИИ-браузер" + (f" на рабочем столе {desktop}…" if desktop > 0 else "…"))
+    try:
+        return asyncio.run(_main(args)) == 0
+    except Exception as e:  # noqa: BLE001
+        log(f"ИИ-браузер не запустился: {str(e).splitlines()[0][:200] if str(e) else type(e).__name__}")
+        return False
 
 
 def main(argv: list[str] | None = None) -> None:

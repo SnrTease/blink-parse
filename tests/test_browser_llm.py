@@ -321,3 +321,43 @@ async def test_refresh_and_open_chat_reserved(hub_tabs, site):
     viewing = [p for p in hub.browser.contexts[0].pages if "view=1" in p.url]
     assert len(viewing) == 1
     await viewing[0].close()
+
+
+async def test_accounts_login_watch_and_logout(hub_tabs, fake_providers, site):
+    hub, tabs = hub_tabs
+    fake_providers["fake"].start_url = f"{site}/fakechat/ta.html"
+    await tabs.open()
+    acc = {a["provider"]: a for a in await hub.accounts()}
+    assert acc["fake"]["status"] == "guest" and acc["fake"]["tabs"] == 1
+    n = len(hub._slots)
+    out = await hub.login("fake", timeout_s=30)
+    assert out["status"] == "opened" and hub.login_open("fake")
+    page = hub._login_pages["fake"]
+    await page.wait_for_selector("#pw", state="visible", timeout=5000)   # guest "Войти" was clicked for the user
+    await hub.scan()
+    assert len(hub._slots) == n                                            # sign-in window never joins the pool
+    assert (await hub.login("fake"))["status"] == "already_open"
+    # the user signs in by hand (the test plays the user)
+    await page.evaluate("() => { localStorage.setItem('fake_user', 'u1'); "
+                        "document.cookie = 'fake_session=1; path=/'; location.reload(); }")
+    assert await asyncio.wait_for(hub._logins["fake"], 25) == "ok"
+    assert page.is_closed()
+    acc = {a["provider"]: a for a in await hub.accounts()}
+    assert acc["fake"]["status"] == "ok" and not acc["fake"]["login_open"]
+    out = await hub.logout("fake")
+    assert out["status"] == "signed_out"
+    cookies = await hub.browser.contexts[0].cookies()
+    assert not any(c["name"] == "fake_session" for c in cookies)
+    acc = {a["provider"]: a for a in await hub.accounts()}
+    assert acc["fake"]["status"] == "guest"
+
+
+async def test_login_window_closed_by_user(hub_tabs, fake_providers, site):
+    hub, tabs = hub_tabs
+    fake_providers["fake"].start_url = f"{site}/fakechat/ta.html"
+    await tabs.open()
+    await hub.scan()
+    await hub.login("fake", timeout_s=30)
+    await hub._login_pages["fake"].close()
+    assert await asyncio.wait_for(hub._logins["fake"], 10) == "closed"
+    assert not hub.login_open("fake")
