@@ -206,7 +206,9 @@ details ul { margin: 6px 0 0; padding-left: 20px; }
 .presets .seg button { border-radius: 999px; padding: 4px 14px; font-size: 13px; }
 .presets .seg button.on { color: var(--accent); border-color: var(--accent); background: var(--accent-dim); }
 .presets .seg button.own { border-style: dashed; }
-.presets .seg button.add { border-style: dashed; color: var(--muted); }
+.presets .seg button.add { border-style: dashed; color: var(--accent); border-color: rgba(91, 157, 255, .55); }
+.presets .seg button.add:hover:not(:disabled) { background: var(--accent-dim); border-color: var(--accent); }
+.pdesc.busy { color: var(--warn); }
 .presets .seg .mine { font-size: 10px; margin-left: 6px; opacity: .75; }
 .presets .ptools { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .presets .pdesc { font-size: 12px; color: var(--muted); min-height: 1em; flex: 1 1 200px; }
@@ -921,8 +923,7 @@ function setRunning(on) {
   $("#btnStart").disabled = on;
   $("#btnStop").disabled = !on;
   for (const id of ["#url", "#query", "#maxPages", "#follow", "#promptText", "#btnPromptSave", "#btnPromptReset"]) $(id).disabled = on;
-  for (const b of document.querySelectorAll("#presetBar button")) b.disabled = on;
-  $("#btnCatEdit").disabled = on; $("#btnCatDelete").disabled = on;
+  syncPresetLock();
   if (on) closeCatForm();
   lastSig = "";
   renderHealth();
@@ -1222,13 +1223,28 @@ function renderPresetBar() {
   updatePresetTools();
 }
 const isOwn = (p) => !!p && p.builtin === false;
+// While a job runs, categories are locked: say why (tooltip + line under the chips) instead of a silent grey button.
+const BUSY_TIP = "Недоступно, пока идёт задача — дождитесь окончания или нажмите «Стоп»";
+function syncPresetLock() {
+  const on = S.running;
+  for (const b of document.querySelectorAll("#presetBar button, #btnCatEdit, #btnCatDelete")) {
+    if (b.dataset.tip === undefined) b.dataset.tip = b.title || "";
+    b.disabled = on;
+    b.title = on ? BUSY_TIP : b.dataset.tip;
+  }
+  const p = presetById(S.preset);
+  const d = $("#presetDesc");
+  d.textContent = on ? "Категории недоступны, пока идёт задача — дождитесь окончания или нажмите «Стоп»."
+                     : (p && p.description) || "";
+  d.classList.toggle("busy", on);
+}
 function updatePresetTools() {
   const p = presetById(S.preset);
   const text = !!p && p.output === "text";
   $("#btnPromptToggle").classList.toggle("hidden", !text);
   $("#btnCatEdit").classList.toggle("hidden", !isOwn(p));
   $("#btnCatDelete").classList.toggle("hidden", !isOwn(p));
-  for (const id of ["#btnCatEdit", "#btnCatDelete"]) $(id).disabled = S.running;
+  syncPresetLock();
   $("#btnPromptSave").textContent = isOwn(p) ? "Сохранить" : "Сохранить как мой";
   $("#btnPromptReset").classList.toggle("hidden", isOwn(p));
   syncPromptToggle();
@@ -1337,7 +1353,6 @@ function selectPreset(id, opts) {
   S.preset = p.id;
   if (catEditId && catEditId !== p.id) closeCatForm();
   renderPresetBar();
-  $("#presetDesc").textContent = p.description || "";
   const text = p.output === "text";
   $("#promptBox").classList.toggle("hidden", !text);
   $("#pMsg").textContent = "";
