@@ -7,7 +7,7 @@
 **уже открытые и залогиненные веб-чаты** DeepSeek, Gemini, Qwen и Kimi в отдельном браузере. Результат —
 таблица с экспортом в JSON и CSV.
 
-![status](https://img.shields.io/badge/version-0.2.0-blue) ![python](https://img.shields.io/badge/python-3.11%2B-blue) ![platform](https://img.shields.io/badge/platform-Windows-lightgrey)
+![status](https://img.shields.io/badge/version-0.2.1-blue) ![python](https://img.shields.io/badge/python-3.11%2B-blue) ![platform](https://img.shields.io/badge/platform-Windows-lightgrey)
 
 ## Как это работает
 
