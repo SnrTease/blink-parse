@@ -217,6 +217,7 @@ details ul { margin: 6px 0 0; padding-left: 20px; }
 .cf-radio { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; }
 .cf-radio label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .cf-err { color: var(--err); font-size: 12.5px; }
+.catform .cf-note, .pbox .phint { font-size: 12px; color: var(--muted); line-height: 1.45; }
 .catform .prow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .pbox { margin: 0; font-size: 13px; color: var(--text); }
 .pbox summary { color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -263,7 +264,7 @@ details.facts > summary { color: var(--muted); margin-bottom: 8px; }
           <div class="seg" id="presetBar" role="group" aria-label="Формат результата"></div>
           <div class="ptools">
             <span class="pdesc" id="presetDesc"></span>
-            <button type="button" class="small hidden" id="btnPromptToggle" aria-expanded="false" title="Показать или скрыть системный промпт этой категории">✎ Системный промпт</button>
+            <button type="button" class="small hidden" id="btnPromptToggle" aria-expanded="false" title="Как ИИ оформляет итоговый текст этой категории: стиль, длина, эмодзи">✎ Как оформить текст</button>
             <button type="button" class="small hidden" id="btnCatEdit" title="Изменить свою категорию">✎ Изменить</button>
             <button type="button" class="small hidden" id="btnCatDelete" title="Удалить свою категорию">Удалить категорию</button>
           </div>
@@ -272,18 +273,14 @@ details.facts > summary { color: var(--muted); margin-bottom: 8px; }
               <input type="text" id="cfTitle" maxlength="40" required>
             </label>
             <div class="cf-radio" id="cfTypeRow">
-              <label><input type="radio" name="cfType" value="text" checked> Текст по промпту</label>
+              <label><input type="radio" name="cfType" value="text" checked> Текст</label>
               <label><input type="radio" name="cfType" value="table"> Таблица</label>
             </div>
-            <label class="f">Описание (необязательно)
-              <input type="text" id="cfDesc" maxlength="300">
+            <label class="f" id="cfPromptWrap">Как оформить текст
+              <textarea id="cfPrompt" class="pt" rows="8" maxlength="8000" spellcheck="false"
+                placeholder="Например: Сделай короткий обзор для рассылки: заголовок, 3–5 пунктов, в конце ссылка. Только факты из данных."></textarea>
             </label>
-            <label class="f">Запрос по умолчанию (необязательно)
-              <textarea id="cfQuery" rows="2" maxlength="4000"></textarea>
-            </label>
-            <label class="f" id="cfPromptWrap">Промпт
-              <textarea id="cfPrompt" class="pt" rows="8" maxlength="8000" spellcheck="false"></textarea>
-            </label>
+            <div class="cf-note" id="cfNote"></div>
             <div class="prow">
               <button type="submit" class="small" id="cfSubmit">Создать</button>
               <button type="button" class="small" id="cfCancel">Отмена</button>
@@ -291,11 +288,13 @@ details.facts > summary { color: var(--muted); margin-bottom: 8px; }
             </div>
           </form>
         </div>
-        <label class="f">Что нужно извлечь
-          <textarea id="query" placeholder="Например: все товары с названием, ценой и ссылкой, дешевле 5000, по возрастанию цены. Ctrl+Enter, чтобы запустить."></textarea>
+        <label class="f">Что взять со страницы
+          <textarea id="query" placeholder="Например: все товары с названием, ценой и ссылкой, дешевле 5000 — или: главные факты статьи и цифры. Ctrl+Enter, чтобы запустить."></textarea>
         </label>
         <details class="pbox hidden" id="promptBox">
-          <summary>Системный промпт <span class="pbadge cust hidden" id="pCust">изменён</span><span class="pbadge dirty hidden" id="pDirty">не сохранено</span></summary>
+          <summary>Как оформить текст <span class="pbadge cust hidden" id="pCust">изменён</span><span class="pbadge dirty hidden" id="pDirty">не сохранено</span></summary>
+          <div class="phint">Инструкция для ИИ: стиль, длина, эмодзи, хэштеги. Пишется один раз для категории.
+            Что брать со страницы — в поле «Что взять со страницы» выше.</div>
           <textarea class="pt" id="promptText" rows="10" spellcheck="false"></textarea>
           <div class="prow">
             <button type="button" class="small" id="btnPromptSave">Сохранить как мой</button>
@@ -1216,7 +1215,7 @@ function renderPresetBar() {
     b.addEventListener("click", () => selectPreset(p.id));
     bar.append(b);
   }
-  const add = el("button", { text: "+ Своя категория", title: "Создать свою категорию (текст по промпту или таблица)" });
+  const add = el("button", { text: "+ Своя категория", title: "Создать свою категорию: текст в вашем оформлении или таблица" });
   add.type = "button"; add.className = "add"; add.disabled = S.running;
   add.addEventListener("click", () => openCatForm(null));
   bar.append(add);
@@ -1253,7 +1252,7 @@ function syncPromptToggle() {
   const open = $("#promptBox").open;
   const b = $("#btnPromptToggle");
   b.setAttribute("aria-expanded", open ? "true" : "false");
-  b.textContent = open ? "✎ Системный промпт ▴" : "✎ Системный промпт";
+  b.textContent = open ? "✎ Как оформить текст ▴" : "✎ Как оформить текст";
 }
 $("#btnPromptToggle").addEventListener("click", () => { const d = $("#promptBox"); d.open = !d.open; });
 $("#promptBox").addEventListener("toggle", syncPromptToggle);
@@ -1267,8 +1266,6 @@ function openCatForm(id) {
   const p = id ? presetById(id) : null;
   catErr("");
   $("#cfTitle").value = p ? p.title || "" : "";
-  $("#cfDesc").value = p ? p.description || "" : "";
-  $("#cfQuery").value = p ? p.query || "" : "";
   const cur = presetById(S.preset);
   const tpl = p ? p : (cur && cur.output === "text" ? cur : presetById("digest"));
   $("#cfPrompt").value = tpl && tpl.prompt ? tpl.prompt : "";
@@ -1277,9 +1274,20 @@ function openCatForm(id) {
     r.disabled = !!p;
   }
   $("#cfSubmit").textContent = p ? "Сохранить" : "Создать";
+  const q = $("#query").value.trim();
+  $("#cfNote").textContent = p
+    ? "Что брать со страницы, вы пишете в поле «Что взять со страницы» при каждом запуске."
+    : q ? "Запрос по умолчанию — текущий текст из «Что взять со страницы»: «" + (q.length > 80 ? q.slice(0, 80) + "…" : q) + "». Он будет подставляться при выборе категории."
+        : "Совет: сначала напишите в «Что взять со страницы», что брать, — это сохранится как запрос по умолчанию.";
   syncCatType();
   $("#catForm").classList.remove("hidden");
   $("#cfTitle").focus();
+}
+// The line under the chips for an own category: its kind + what it takes from the page (its default request).
+function catDescription(type, query) {
+  const q = query.replace(/\s+/g, " ").trim();
+  const kind = type === "text" ? "Текст по своему оформлению" : "Таблица";
+  return (q ? kind + ": " + q : kind).slice(0, 300);
 }
 function closeCatForm() { catEditId = null; $("#catForm").classList.add("hidden"); catErr(""); }
 function catType() { const r = document.querySelector('input[name="cfType"]:checked'); return r ? r.value : "text"; }
@@ -1306,8 +1314,6 @@ $("#catForm").addEventListener("submit", async (ev) => {
       const old = presetById(catEditId);
       const body = {};
       if (title !== old.title) body.title = title;
-      if ($("#cfDesc").value !== (old.description || "")) body.description = $("#cfDesc").value;
-      if ($("#cfQuery").value !== (old.query || "")) body.query = $("#cfQuery").value;
       if (old.output === "text" && $("#cfPrompt").value !== (old.prompt || "")) body.prompt = $("#cfPrompt").value;
       if (!Object.keys(body).length) { closeCatForm(); return; }
       const d = await catRequest("PUT", "/api/presets/" + encodeURIComponent(old.id), body);
@@ -1315,7 +1321,8 @@ $("#catForm").addEventListener("submit", async (ev) => {
       selectPreset(d && presetById(d.id) ? d.id : old.id, { keepQuery: true });
       addLog("info", "Категория сохранена: «" + title + "»");
     } else {
-      const body = { title, output: type, description: $("#cfDesc").value, query: $("#cfQuery").value };
+      const query = $("#query").value.trim().slice(0, 4000);
+      const body = { title, output: type, description: catDescription(type, query), query };
       if (type === "text") body.prompt = $("#cfPrompt").value;
       const d = await catRequest("POST", "/api/presets", body);
       await loadPresets();
@@ -1405,7 +1412,7 @@ $("#btnPromptSave").addEventListener("click", () => {
 });
 $("#btnPromptReset").addEventListener("click", () => {
   const p = presetById(S.preset);
-  if (!p || !confirm("Вернуть встроенный промпт пресета «" + p.title + "»? Ваша версия будет удалена.")) return;
+  if (!p || !confirm("Вернуть встроенное оформление категории «" + p.title + "»? Ваша версия будет удалена.")) return;
   presetCall("DELETE", "/api/presets/" + encodeURIComponent(p.id) + "/prompt", null, "Промпт сброшен на встроенный");
 });
 $("#promptText").addEventListener("input", updatePromptUi);
